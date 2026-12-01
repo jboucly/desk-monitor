@@ -1,4 +1,4 @@
-// Device settings (Wi-Fi, Home Assistant, weather, display, 3D printer), stored in settings.json.
+// Device settings (Wi-Fi, Home Assistant, weather, display, 3D printer, CI pipelines), stored in settings.json.
 #pragma once
 
 #include <functional>
@@ -29,6 +29,17 @@ struct SettingsData {
   std::string printer_model;  // 3D printer catalog id (protocol/printers.json), empty = none
   std::string printer_host;   // IP address or name of the printer
   int printer_port = 0;       // 0 = the default port of the model's driver
+  // CI pipelines (protocol/README.md, "CI pipelines"); lists are comma-separated
+  bool ci_github = false;
+  std::string ci_github_token;
+  std::string ci_github_repos;  // "owner/name, …", empty = the repos pushed to lately
+  bool ci_gitlab = false;
+  std::string ci_gitlab_url = "https://gitlab.com";
+  std::string ci_gitlab_token;
+  std::string ci_gitlab_projects;  // "group/project, …", empty = the recently active projects
+  std::string ci_events;           // "push, pull_request, schedule, manual, other", empty = all
+  std::string ci_branch;           // only this branch, empty = all
+  bool ci_notify_success = false;  // toast on success too, not only on failure
 };
 
 /**
@@ -37,7 +48,7 @@ struct SettingsData {
 class Settings {
  public:
   // Which group of settings changed in an update (bit mask)
-  enum Change : unsigned { WIFI = 1, HA = 2, WEATHER = 4, DISPLAY = 8, TIME = 16, PC = 32, PRINTER = 64 };
+  enum Change : unsigned { WIFI = 1, HA = 2, WEATHER = 4, DISPLAY = 8, TIME = 16, PC = 32, PRINTER = 64, CI = 128 };
 
   explicit Settings(Storage &storage) : storage_(storage) {}
 

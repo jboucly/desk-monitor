@@ -31,6 +31,13 @@ bool merge_secret(const cJSON *obj, const char *key, std::string &out) {
   return merge_str(obj, key, out);
 }
 
+bool merge_bool(const cJSON *obj, const char *key, bool &out) {
+  const cJSON *item = json::get(obj, key);
+  if (!cJSON_IsBool(item) || out == cJSON_IsTrue(item)) return false;
+  out = cJSON_IsTrue(item);
+  return true;
+}
+
 template <typename T>
 bool merge_num(const cJSON *obj, const char *key, T &out) {
   const cJSON *item = json::get(obj, key);
@@ -64,7 +71,20 @@ cJSON *to_json(const SettingsData &d, bool with_secrets) {
   cJSON_AddStringToObject(printer, "model", d.printer_model.c_str());
   cJSON_AddStringToObject(printer, "host", d.printer_host.c_str());
   cJSON_AddNumberToObject(printer, "port", d.printer_port);
+  cJSON *ci = cJSON_AddObjectToObject(root, "ci");
+  cJSON *github = cJSON_AddObjectToObject(ci, "github");
+  cJSON_AddBoolToObject(github, "enabled", d.ci_github);
+  cJSON_AddStringToObject(github, "repos", d.ci_github_repos.c_str());
+  cJSON *gitlab = cJSON_AddObjectToObject(ci, "gitlab");
+  cJSON_AddBoolToObject(gitlab, "enabled", d.ci_gitlab);
+  cJSON_AddStringToObject(gitlab, "url", d.ci_gitlab_url.c_str());
+  cJSON_AddStringToObject(gitlab, "projects", d.ci_gitlab_projects.c_str());
+  cJSON_AddStringToObject(ci, "events", d.ci_events.c_str());
+  cJSON_AddStringToObject(ci, "branch", d.ci_branch.c_str());
+  cJSON_AddBoolToObject(ci, "notify_success", d.ci_notify_success);
   if (with_secrets) {
+    cJSON_AddStringToObject(github, "token", d.ci_github_token.c_str());
+    cJSON_AddStringToObject(gitlab, "token", d.ci_gitlab_token.c_str());
     cJSON_AddStringToObject(pc, "token", d.pc_token.c_str());
     cJSON_AddStringToObject(wifi, "password", d.wifi_password.c_str());
     cJSON_AddStringToObject(ha, "token", d.ha_token.c_str());
@@ -74,6 +94,8 @@ cJSON *to_json(const SettingsData &d, bool with_secrets) {
     cJSON_AddBoolToObject(ha, "has_token", !d.ha_token.empty());
     cJSON_AddBoolToObject(security, "has_pin", !d.pin.empty());
     cJSON_AddBoolToObject(pc, "paired", !d.pc_token.empty());
+    cJSON_AddBoolToObject(github, "has_token", !d.ci_github_token.empty());
+    cJSON_AddBoolToObject(gitlab, "has_token", !d.ci_gitlab_token.empty());
   }
   return root;
 }
@@ -111,6 +133,30 @@ unsigned merge(const cJSON *root, SettingsData &d, bool from_file) {
   if (merge_str(printer, "model", d.printer_model)) changes |= Settings::PRINTER;
   if (merge_str(printer, "host", d.printer_host)) changes |= Settings::PRINTER;
   if (merge_num(printer, "port", d.printer_port)) changes |= Settings::PRINTER;
+  const cJSON *ci = json::get(root, "ci");
+  const cJSON *github = json::get(ci, "github");
+  const cJSON *gitlab = json::get(ci, "gitlab");
+  const auto secret = from_file ? merge_str : merge_secret;
+  bool ci_changed = merge_bool(github, "enabled", d.ci_github);
+  ci_changed |= secret(github, "token", d.ci_github_token);
+  ci_changed |= merge_str(github, "repos", d.ci_github_repos);
+  ci_changed |= merge_bool(gitlab, "enabled", d.ci_gitlab);
+  ci_changed |= merge_str(gitlab, "url", d.ci_gitlab_url);
+  ci_changed |= secret(gitlab, "token", d.ci_gitlab_token);
+  ci_changed |= merge_str(gitlab, "projects", d.ci_gitlab_projects);
+  ci_changed |= merge_str(ci, "events", d.ci_events);
+  ci_changed |= merge_str(ci, "branch", d.ci_branch);
+  ci_changed |= merge_bool(ci, "notify_success", d.ci_notify_success);
+  // A token can be removed with "clear_token": true, never with an empty string
+  if (!from_file && json::boolean(github, "clear_token") && !d.ci_github_token.empty()) {
+    d.ci_github_token.clear();
+    ci_changed = true;
+  }
+  if (!from_file && json::boolean(gitlab, "clear_token") && !d.ci_gitlab_token.empty()) {
+    d.ci_gitlab_token.clear();
+    ci_changed = true;
+  }
+  if (ci_changed) changes |= Settings::CI;
   // The PC is set by pairing (set_pc), never by the API; the API can only forget it
   const cJSON *pc = json::get(root, "pc");
   if (from_file) {
@@ -168,6 +214,11 @@ bool Settings::update(const std::string &body, std::string &error) {
     }
     if (next.printer_port < 0 || next.printer_port > 65535) {
       error = "port de l'imprimante invalide";
+      return false;
+    }
+    if (!next.ci_gitlab_url.empty() && next.ci_gitlab_url.rfind("https://", 0) != 0 &&
+        next.ci_gitlab_url.rfind("http://", 0) != 0) {
+      error = "adresse GitLab invalide (https://…)";
       return false;
     }
     // Spaces typed around the address would break the URL
