@@ -35,6 +35,7 @@ std::unique_ptr<Widget> create_claude_sessions(lv_obj_t *parent, const WidgetSpe
 std::unique_ptr<Widget> create_claude_usage(lv_obj_t *parent, const WidgetSpec &spec, WidgetContext &ctx);
 std::unique_ptr<Widget> create_claude_limits(lv_obj_t *parent, const WidgetSpec &spec, WidgetContext &ctx);
 std::unique_ptr<Widget> create_printer(lv_obj_t *parent, const WidgetSpec &spec, WidgetContext &ctx);
+std::unique_ptr<Widget> create_ci_pipelines(lv_obj_t *parent, const WidgetSpec &spec, WidgetContext &ctx);
 
 // ── Home Assistant helpers ───────────────────────────────────────────────────
 
@@ -124,6 +125,19 @@ void open_claude_detail(WidgetContext &ctx, const std::string &view, const std::
  * The view deletes itself when its sheet closes.
  */
 void open_printer_detail(WidgetContext &ctx);
+
+// ── CI pipelines view (ci.cpp) ───────────────────────────────────────────────
+
+/**
+ * @description Opens the full-screen view of a pipeline, by "provider:id". The view deletes itself when its
+ * sheet closes.
+ */
+void open_ci_run(WidgetContext &ctx, const std::string &key);
+
+/**
+ * @description Opens the view of the pipeline at `index` in the "ci" runs list (headless runs).
+ */
+void open_ci_detail(WidgetContext &ctx, int index);
 
 // ── Actions (actions.cpp) ────────────────────────────────────────────────────
 

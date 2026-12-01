@@ -92,6 +92,11 @@ class App {
   void show_printer_detail();
 
   /**
+   * @description Opens the full-screen view of a CI pipeline: `index` in the "ci" runs list. LVGL thread only.
+   */
+  void show_ci_detail(int index);
+
+  /**
    * @description Shows the page at an index (used by the simulator's screenshot mode). LVGL thread only.
    */
   void show_page(int index, bool animate);
