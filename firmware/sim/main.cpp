@@ -27,11 +27,13 @@
 #include "dm/bus.h"
 #include "dm/pc.h"
 #include "dm/printer.h"
+#include "dm/ci.h"
 #include "dm/settings.h"
 #include "dm/theme.h"
 #include "httplib.h"
 #include "lvgl.h"
 #include "mock.h"
+#include "ci.h"
 #include "png.h"
 #include "ws_client.h"
 #include "ws_server.h"
@@ -102,6 +104,9 @@ void run_for(uint32_t ms) {
 
 // Fake printer of headless runs and --mock-printer (null otherwise)
 sim::MockPrinter *g_mock_printer = nullptr;
+// Fake forge and CI session of headless runs and --mock-ci (null otherwise)
+sim::MockForge *g_mock_forge = nullptr;
+dm::CiSession *g_ci = nullptr;
 
 void post_mock_claude_asks(dm::Bus &bus);
 void post_mock_claude_detail(dm::Bus &bus, const std::string &view, const std::string &id);
@@ -110,7 +115,9 @@ void post_mock_claude_detail(dm::Bus &bus, const std::string &view, const std::s
  * @description Executes one scripted command: page=N, tap=X,Y, long=X,Y, swipe=X1,Y1,X2,Y2, wait=MS,
  * shot=FILE.png, bench=N, claude_ask (fake Claude Code approvals from the mock PC),
  * claude_view=session|usage|limits (a Claude detail view with fake data), printer_view (the 3D printer view),
- * printer_state=printing|paused|finished|idle (state of the fake printer).
+ * printer_state=printing|paused|finished|idle (state of the fake printer),
+ * ci_state=pending|running|success|failed (state of the fake forge's moving pipeline, polled at once),
+ * ci_view=N (the view of the N-th pipeline).
  */
 bool run_command(dm::App &app, dm::Bus &bus, const std::string &command) {
   const auto eq = command.find('=');
@@ -158,6 +165,16 @@ bool run_command(dm::App &app, dm::Bus &bus, const std::string &command) {
     if (!g_mock_printer) return false;
     g_mock_printer->set_state(arg);
     run_for(200);
+  } else if (verb == "ci_state") {
+    if (!g_mock_forge || !g_ci) return false;
+    g_mock_forge->set_state(arg);
+    // Headless runs poll in this thread
+    g_ci->refresh();
+    g_ci->poll();
+    run_for(200);
+  } else if (verb == "ci_view") {
+    app.show_ci_detail(arg.empty() ? 0 : std::stoi(arg));
+    run_for(300);
   } else if (verb == "bench") {
     // Full-screen redraws, like every frame of a page swipe (same breakdown as the device logs at boot)
     printf("[sim] bench: %s\n", app.benchmark(std::stoi(arg)).c_str());
@@ -371,14 +388,16 @@ int main(int argc, char **argv) {
   bool no_window = false;
   bool mock_pc = false;
   bool mock_printer = false;
+  bool mock_ci = false;
   for (int i = 1; i < argc; i++) {
     if (!strcmp(argv[i], "--do") && i + 1 < argc) commands.push_back(argv[++i]);
     else if (!strcmp(argv[i], "--port") && i + 1 < argc) port = atoi(argv[++i]);
     else if (!strcmp(argv[i], "--no-window")) no_window = true;
     else if (!strcmp(argv[i], "--mock-pc")) mock_pc = true;
     else if (!strcmp(argv[i], "--mock-printer")) mock_printer = true;
+    else if (!strcmp(argv[i], "--mock-ci")) mock_ci = true;
     else {
-      fprintf(stderr, "usage: %s [--port N] [--no-window] [--mock-pc] [--mock-printer] [--do page=N|tap=X,Y|long=X,Y|swipe=X1,Y1,X2,Y2|wait=MS|shot=FILE.png|bench=N|claude_ask|claude_view=VIEW|printer_view|printer_state=STATE]...\n",
+      fprintf(stderr, "usage: %s [--port N] [--no-window] [--mock-pc] [--mock-printer] [--mock-ci] [--do page=N|tap=X,Y|long=X,Y|swipe=X1,Y1,X2,Y2|wait=MS|shot=FILE.png|bench=N|claude_ask|claude_view=VIEW|printer_view|printer_state=STATE|ci_state=STATE|ci_view=N]...\n",
               argv[0]);
       return 2;
     }
@@ -505,6 +524,24 @@ int main(int argc, char **argv) {
     printer_link.start(url, handlers);
   };
 
+  // CI pipelines: the accounts of the settings over HTTPS, or a fake forge (headless runs, --mock-ci)
+  if (headless) mock_ci = true;
+  dm::CiSession ci(bus);
+  sim::MockForge forge;
+  sim::CiWorker ci_worker;
+  if (mock_ci) {
+    ci.set_http([&forge](const std::string &url, const std::vector<std::string> &headers) { return forge.get(url, headers); });
+    dm::CiConfig config;
+    config.github = config.gitlab = true;
+    config.github_token = config.gitlab_token = "mock";
+    ci.configure(config);
+    g_mock_forge = &forge;
+    g_ci = &ci;
+  } else {
+    ci.set_http(sim::ci_http_get);
+    ci.configure(dm::make_ci_config(settings.get()));
+  }
+
   dm::App app(bus, services, storage, read_file(DM_DEFAULT_LAYOUT_PATH));
   app.on_entities_changed = [&](const std::set<std::string> &entities) {
     std::lock_guard<std::mutex> lock(home_mutex);
@@ -522,6 +559,7 @@ int main(int argc, char **argv) {
   const dm::SettingsData s = settings.get();
   if (headless) {
     bus.post("weather", cJSON_Parse(CANNED_WEATHER));
+    ci.poll();
     run_for(200);
     for (const auto &command : commands) {
       if (!run_command(app, bus, command)) {
@@ -533,7 +571,14 @@ int main(int argc, char **argv) {
   }
 
   sim::fetch_weather(bus, s.weather_lat, s.weather_lon, s.weather_name);
+  ci.on_wake = [&ci_worker] { ci_worker.wake(); };
+  ci_worker.start(ci);
+  if (mock_ci) {
+    // The fake pipeline moves one step every 6 s
+    lv_timer_create([](lv_timer_t *t) { static_cast<sim::MockForge *>(lv_timer_get_user_data(t))->advance(); }, 6000, &forge);
+  }
   settings.on_change = [&](unsigned changes) {
+    if ((changes & dm::Settings::CI) && !mock_ci) ci.configure(dm::make_ci_config(settings.get()));
     if (changes & dm::Settings::PC) pc.forget();
     if ((changes & dm::Settings::PRINTER) && !mock_printer) connect_printer();
     if (changes & dm::Settings::WEATHER) {
@@ -592,6 +637,10 @@ int main(int argc, char **argv) {
     return home.entity_list_json();
   };
   api.printer_status = [&printer] { return printer.status_json(); };
+  api.ci_status = [&ci] { return ci.status_json(); };
+  api.ci_test = [&ci](const std::string &provider, const std::string &url, const std::string &token, std::string &out) {
+    return ci.test(provider, url, token, out);
+  };
   api.ha_render = [&](const std::string &tpl, std::string &out) {
     std::lock_guard<std::mutex> lock(home_mutex);
     return home.render(tpl, out);
@@ -610,7 +659,7 @@ int main(int argc, char **argv) {
     g_shot_ready.wait_for(lock, std::chrono::seconds(2), [] { return !g_shot_requested; });
     res.set_content(reinterpret_cast<const char *>(g_shot.data()), g_shot.size(), "image/png");
   });
-  // Scripted tap for end-to-end tests in --no-window mode: /sim/tap?x=414&y=410
+  // Scripted tap for end-to-end tests in --no-window mode: /sim/tap?x=414&y=410 (&ms=900 for a long press)
   server.Get("/sim/tap", [no_window](const httplib::Request &req, httplib::Response &res) {
     if (!no_window) {
       res.status = 400;
@@ -618,7 +667,8 @@ int main(int argc, char **argv) {
     }
     g_point = {std::atoi(req.get_param_value("x").c_str()), std::atoi(req.get_param_value("y").c_str())};
     g_pressed = true;
-    std::this_thread::sleep_for(std::chrono::milliseconds(120));
+    const int ms = req.has_param("ms") ? std::atoi(req.get_param_value("ms").c_str()) : 120;
+    std::this_thread::sleep_for(std::chrono::milliseconds(ms > 0 ? ms : 120));
     g_pressed = false;
     res.set_content("{\"ok\":true}", "application/json");
   });
