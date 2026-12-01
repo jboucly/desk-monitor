@@ -42,6 +42,9 @@ CONFIG_HTTPD_MAX_URI_LEN=512
 CONFIG_HTTPD_WS_SUPPORT=y
 CONFIG_MBEDTLS_CERTIFICATE_BUNDLE=y
 CONFIG_MBEDTLS_EXTERNAL_MEM_ALLOC=y
+# Software AES: the hardware AES needs an internal DMA buffer for every block of a PSRAM record, and
+# with ~15 KB of internal RAM left, HTTPS reads failed with "esp-aes: Failed to allocate memory"
+CONFIG_MBEDTLS_HARDWARE_AES=n
 
 # Bluetooth arrives in phase 2 (PC companion)
 CONFIG_BT_ENABLED=n
