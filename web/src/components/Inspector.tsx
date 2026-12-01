@@ -371,6 +371,12 @@ export function Inspector({ widget, page, entities, onChange, onDelete }: Inspec
           températures et derniers fichiers à relancer.
         </p>
       )}
+      {widget.type === 'ci_pipelines' && (
+        <p class="hint">
+          Pipelines GitHub Actions et GitLab CI que tu as lancés (comptes dans Réglages → Pipelines CI). Un appui sur une
+          ligne ouvre les stages et leurs jobs, un appui long ouvre le pipeline dans le navigateur du PC (ou un QR code).
+        </p>
+      )}
       {widget.type.startsWith('claude_') && (
         <p class="hint">
           Sessions Claude Code de l’ordinateur appairé. Dans l’app Desk Monitor, active « Claude Code » : les demandes
@@ -586,6 +592,30 @@ export function Inspector({ widget, page, entities, onChange, onDelete }: Inspec
         <Field label="Titre (vide = nom du PC)">
           <input value={p.name ?? ''} onInput={(e) => set({ name: e.currentTarget.value || undefined })} />
         </Field>
+      )}
+
+      {widget.type === 'ci_pipelines' && (
+        <>
+          <Field label="Forge">
+            <select value={p.provider ?? 'all'} onChange={(e) => set({ provider: e.currentTarget.value === 'all' ? undefined : e.currentTarget.value })}>
+              <option value="all">GitHub et GitLab</option>
+              <option value="github">GitHub seulement</option>
+              <option value="gitlab">GitLab seulement</option>
+            </select>
+          </Field>
+          <Field label="Dépôt (vide = tous ; une partie du nom suffit)">
+            <input value={p.repo ?? ''} placeholder="mon-projet" onInput={(e) => set({ repo: e.currentTarget.value || undefined })} />
+          </Field>
+          <Field label="Pipelines affichés (vide = autant que la taille permet)">
+            <input
+              type="number"
+              min={1}
+              max={8}
+              value={p.count ?? ''}
+              onInput={(e) => set({ count: Number(e.currentTarget.value) || undefined })}
+            />
+          </Field>
+        </>
       )}
 
       {widget.type === 'printer' && (

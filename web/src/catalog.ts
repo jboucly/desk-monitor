@@ -53,6 +53,7 @@ export const CATALOG: Record<WidgetType, WidgetInfo> = {
   claude_usage: { label: 'Tokens Claude', icon: 'chart-bar', w: 2, h: 2, available: true, defaults: () => ({}) },
   claude_limits: { label: 'Limites Claude', icon: 'timer-sand', w: 2, h: 2, available: true, defaults: () => ({}) },
   printer: { label: 'Imprimante 3D', icon: 'printer-3d', w: 2, h: 2, available: true, defaults: () => ({}) },
+  ci_pipelines: { label: 'Pipelines CI', icon: 'source-branch', w: 4, h: 2, available: true, defaults: () => ({}) },
 };
 
 /**

@@ -149,6 +149,29 @@ function WidgetFace({ widget, theme }: { widget: Widget; theme: Theme }) {
           ))}
         </div>
       );
+    case 'ci_pipelines': {
+      const rows = [
+        { name: 'mon-app · main', time: '1:35', stages: ['ok', 'run', 'wait'], color: theme.accent },
+        { name: 'api · fix/token', time: '4:00', stages: ['ok', 'ok', 'ok'], color: '#4ADE80' },
+        { name: 'firmware · !12', time: '10:00', stages: ['ok', 'fail', 'skip'], color: '#F87171' },
+      ].slice(0, widget.h);
+      const dot = { ok: '#4ADE80', run: theme.accent, wait: '#7D86A3', fail: '#F87171', skip: '#7D86A3' } as Record<string, string>;
+      return (
+        <div class="face face-metrics">
+          {rows.map((r) => (
+            <span key={r.name} class="small ellipsis">
+              <span style={{ color: r.color }}>●</span> {r.name} <span class="muted">{widget.w > 1 ? r.time : ''}</span>
+              <br />
+              {r.stages.map((s, i) => (
+                <span key={i} style={{ color: dot[s] }}>
+                  {i ? '–' : ''}●
+                </span>
+              ))}
+            </span>
+          ))}
+        </div>
+      );
+    }
     case 'printer':
       return (
         <div class="face face-metrics">

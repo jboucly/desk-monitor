@@ -1,9 +1,9 @@
-// Device settings: Wi-Fi, Home Assistant, weather location, time zone, display, PIN, paired PC, 3D printer.
+// Device settings: Wi-Fi, Home Assistant, weather location, time zone, display, PIN, paired PC, 3D printer, CI pipelines.
 import { useEffect, useState } from 'preact/hooks';
 
 import { api, searchPlace, type Place } from '../api';
 import { PRINTER_DRIVERS, PRINTER_MODELS } from '../generated/printers';
-import type { PrinterState, Settings } from '../types';
+import type { CiState, PrinterState, Settings } from '../types';
 import { ask } from './Dialog';
 
 // French text of the printer states shown under the form
@@ -18,6 +18,15 @@ const PRINTER_STATES: Record<PrinterState['state'], string> = {
   stopped: 'connectée, impression arrêtée',
   error: 'connectée, en erreur',
 };
+
+// Pipeline events the screen can keep (comma-separated in the settings, none = all)
+const CI_EVENTS: [string, string][] = [
+  ['push', 'Push'],
+  ['pull_request', 'PR / MR'],
+  ['schedule', 'Planifié'],
+  ['manual', 'Manuel (bouton, API)'],
+  ['other', 'Autres'],
+];
 
 // Models grouped by brand, for the <optgroup>s of the picker
 const PRINTER_BRANDS = [...new Set(PRINTER_MODELS.map((m) => m.brand))];
@@ -45,6 +54,8 @@ export function SettingsView({ onError, onSaved }: { onError: (message: string) 
   const [query, setQuery] = useState('');
   const [places, setPlaces] = useState<Place[]>([]);
   const [printer, setPrinter] = useState<PrinterState | null>(null);
+  const [ci, setCi] = useState<CiState | null>(null);
+  const [ciTest, setCiTest] = useState<Record<string, string>>({});
 
   useEffect(() => {
     api.getSettings().then((s) => (setSettings(s), setDraft(structuredClone(s))), (e) => onError(e.message));
@@ -52,7 +63,10 @@ export function SettingsView({ onError, onSaved }: { onError: (message: string) 
 
   // Live connection state of the printer while the settings are open
   useEffect(() => {
-    const poll = () => api.getPrinter().then(setPrinter, () => setPrinter(null));
+    const poll = () => {
+      api.getPrinter().then(setPrinter, () => setPrinter(null));
+      api.getCi().then(setCi, () => setCi(null));
+    };
     poll();
     const timer = setInterval(poll, 3000);
     return () => clearInterval(timer);
@@ -85,6 +99,28 @@ export function SettingsView({ onError, onSaved }: { onError: (message: string) 
       onError((e as Error).message);
     }
   };
+
+  const setCiPart = <K extends 'github' | 'gitlab'>(key: K, patch: Partial<Settings['ci'][K]>) =>
+    setDraft({ ...draft, ci: { ...draft.ci, [key]: { ...draft.ci[key], ...patch } } });
+
+  const events = draft.ci.events.split(/[\s,;]+/).filter(Boolean);
+  const toggleEvent = (event: string, on: boolean) => {
+    const next = on ? [...events, event] : events.filter((e) => e !== event);
+    setDraft({ ...draft, ci: { ...draft.ci, events: next.join(',') } });
+  };
+
+  const testCi = async (provider: 'github' | 'gitlab') => {
+    setCiTest({ ...ciTest, [provider]: 'Vérification…' });
+    try {
+      const token = draft.ci[provider].token ?? '';
+      const { result } = await api.testCi(provider, token, provider === 'gitlab' ? draft.ci.gitlab.url : '');
+      setCiTest((t) => ({ ...t, [provider]: `✓ ${result}` }));
+    } catch (e) {
+      setCiTest((t) => ({ ...t, [provider]: `✗ ${(e as Error).message}` }));
+    }
+  };
+
+  const ciAccount = (provider: 'github' | 'gitlab') => ci?.accounts?.find((a) => a.provider === provider);
 
   const search = async () => setPlaces(query.trim() ? await searchPlace(query.trim()) : []);
   const custom = !TIMEZONES.some(([, tz]) => tz === draft.time.timezone);
@@ -237,6 +273,132 @@ export function SettingsView({ onError, onSaved }: { onError: (message: string) 
             État : <strong>{PRINTER_STATES[printer.state] ?? printer.state}</strong>
             {printer.name && printer.state !== 'off' && <span class="muted"> · {printer.name}</span>}
           </p>
+        )}
+      </section>
+
+      <section class="panel">
+        <h3>Pipelines CI</h3>
+        <small class="hint">
+          L’écran affiche les pipelines que tu as lancés (push, PR/MR…) et les suit en direct. Sans liste de dépôts, il suit
+          ceux où tu as poussé récemment.
+        </small>
+
+        <label class="check">
+          <input type="checkbox" checked={draft.ci.github.enabled} onChange={(e) => setCiPart('github', { enabled: e.currentTarget.checked })} /> GitHub
+          Actions
+        </label>
+        {draft.ci.github.enabled && (
+          <>
+            <label class="field">
+              <span>Token {settings.ci.github.has_token && <em>(enregistré)</em>}</span>
+              <div class="row">
+                <input
+                  type="password"
+                  placeholder={settings.ci.github.has_token ? '••••••••' : 'github_pat_… (Actions : lecture, Metadata : lecture)'}
+                  onInput={(e) => setCiPart('github', { token: e.currentTarget.value })}
+                />
+                <button class="ghost" onClick={() => testCi('github')}>
+                  Tester
+                </button>
+              </div>
+            </label>
+            {ciTest.github && <small class="hint">{ciTest.github}</small>}
+            <label class="field">
+              <span>Dépôts (vide = découverte automatique)</span>
+              <input value={draft.ci.github.repos} placeholder="moi/mon-app, mon-orga/api" onInput={(e) => setCiPart('github', { repos: e.currentTarget.value })} />
+            </label>
+            {settings.ci.github.has_token && (
+              <label class="check">
+                <input type="checkbox" checked={!!draft.ci.github.clear_token} onChange={(e) => setCiPart('github', { clear_token: e.currentTarget.checked })} />{' '}
+                Supprimer le token
+              </label>
+            )}
+            {ciAccount('github') && (
+              <p class="small">
+                {ciAccount('github')!.error ? (
+                  <span class="error">{ciAccount('github')!.error}</span>
+                ) : (
+                  <>
+                    Connecté : <strong>{ciAccount('github')!.login}</strong> · {ciAccount('github')!.repos} dépôt(s) suivi(s)
+                  </>
+                )}
+              </p>
+            )}
+          </>
+        )}
+
+        <label class="check">
+          <input type="checkbox" checked={draft.ci.gitlab.enabled} onChange={(e) => setCiPart('gitlab', { enabled: e.currentTarget.checked })} /> GitLab CI
+        </label>
+        {draft.ci.gitlab.enabled && (
+          <>
+            <label class="field">
+              <span>Instance</span>
+              <input value={draft.ci.gitlab.url} placeholder="https://gitlab.com" onInput={(e) => setCiPart('gitlab', { url: e.currentTarget.value.trim() })} />
+            </label>
+            <label class="field">
+              <span>Token {settings.ci.gitlab.has_token && <em>(enregistré)</em>}</span>
+              <div class="row">
+                <input
+                  type="password"
+                  placeholder={settings.ci.gitlab.has_token ? '••••••••' : 'glpat-… (portée read_api)'}
+                  onInput={(e) => setCiPart('gitlab', { token: e.currentTarget.value })}
+                />
+                <button class="ghost" onClick={() => testCi('gitlab')}>
+                  Tester
+                </button>
+              </div>
+            </label>
+            {ciTest.gitlab && <small class="hint">{ciTest.gitlab}</small>}
+            <label class="field">
+              <span>Projets (vide = découverte automatique)</span>
+              <input value={draft.ci.gitlab.projects} placeholder="mon-groupe/mon-projet" onInput={(e) => setCiPart('gitlab', { projects: e.currentTarget.value })} />
+            </label>
+            {settings.ci.gitlab.has_token && (
+              <label class="check">
+                <input type="checkbox" checked={!!draft.ci.gitlab.clear_token} onChange={(e) => setCiPart('gitlab', { clear_token: e.currentTarget.checked })} />{' '}
+                Supprimer le token
+              </label>
+            )}
+            {ciAccount('gitlab') && (
+              <p class="small">
+                {ciAccount('gitlab')!.error ? (
+                  <span class="error">{ciAccount('gitlab')!.error}</span>
+                ) : (
+                  <>
+                    Connecté : <strong>{ciAccount('gitlab')!.login}</strong> · {ciAccount('gitlab')!.repos} projet(s) suivi(s)
+                  </>
+                )}
+              </p>
+            )}
+          </>
+        )}
+
+        {(draft.ci.github.enabled || draft.ci.gitlab.enabled) && (
+          <>
+            <div class="field">
+              <span>Déclencheurs affichés (aucun coché = tous)</span>
+              <div class="row wrap">
+                {CI_EVENTS.map(([event, label]) => (
+                  <label key={event} class="check">
+                    <input type="checkbox" checked={events.includes(event)} onChange={(e) => toggleEvent(event, e.currentTarget.checked)} /> {label}
+                  </label>
+                ))}
+              </div>
+            </div>
+            <label class="field">
+              <span>Branche (vide = toutes)</span>
+              <input value={draft.ci.branch} placeholder="main" onInput={(e) => setDraft({ ...draft, ci: { ...draft.ci, branch: e.currentTarget.value } })} />
+            </label>
+            <label class="check">
+              <input
+                type="checkbox"
+                checked={draft.ci.notify_success}
+                onChange={(e) => setDraft({ ...draft, ci: { ...draft.ci, notify_success: e.currentTarget.checked } })}
+              />{' '}
+              Prévenir aussi quand un pipeline réussit (un échec réveille toujours l’écran)
+            </label>
+          </>
         )}
       </section>
 
