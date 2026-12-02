@@ -21,6 +21,7 @@ WidgetFactory find_widget_factory(const std::string &type) {
       {"claude_usage", widgets::create_claude_usage},
       {"claude_limits", widgets::create_claude_limits},
       {"printer", widgets::create_printer},
+      {"ci_pipelines", widgets::create_ci_pipelines},
   };
   for (const auto &entry : FACTORIES)
     if (type == entry.type) return entry.factory;

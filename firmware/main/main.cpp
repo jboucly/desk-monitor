@@ -5,6 +5,7 @@
 #include "dm/api.h"
 #include "dm/app.h"
 #include "dm/bus.h"
+#include "dm/ci.h"
 #include "dm/ha.h"
 #include "dm/pc.h"
 #include "dm/printer.h"
@@ -16,6 +17,7 @@
 #include "esp_random.h"
 #include "esp_system.h"
 #include "esp_timer.h"
+#include "ci_task.h"
 #include "ha_client.h"
 #include "http_server.h"
 #include "network.h"
@@ -132,12 +134,22 @@ extern "C" void app_main(void) {
   dm::esp32::ha_client_start(ha, initial);
   dm::esp32::weather_start(bus, settings);
   dm::esp32::printer_client_start(printer, initial);
+  // CI pipelines: the poll task (and its 8 KB of internal RAM) only once an account is enabled
+  static dm::CiSession ci(bus);
+  ci.set_http(dm::esp32::ci_http_get);
+  ci.on_wake = dm::esp32::ci_wake;
+  ci.configure(dm::make_ci_config(initial));
+  if (initial.ci_github || initial.ci_gitlab) dm::esp32::ci_start(ci);
 
   static dm::Api api(app, settings);
   api.status = status_json;
   api.ha_entities = dm::esp32::ha_client_entities;
   api.ha_render = dm::esp32::ha_client_render;
   api.printer_status = [] { return printer.status_json(); };
+  api.ci_status = [] { return ci.status_json(); };
+  api.ci_test = [](const std::string &provider, const std::string &url, const std::string &token, std::string &out) {
+    return ci.test(provider, url, token, out);
+  };
   dm::esp32::http_start(api, settings, pc);
 
   // Drops a silent PC and expires pairing codes
@@ -156,6 +168,10 @@ extern "C" void app_main(void) {
     if (changes & dm::Settings::WEATHER) dm::esp32::weather_refresh();
     if (changes & dm::Settings::PC) pc.forget();
     if (changes & dm::Settings::PRINTER) dm::esp32::printer_client_start(printer, s);
+    if (changes & dm::Settings::CI) {
+      ci.configure(dm::make_ci_config(s));
+      if (s.ci_github || s.ci_gitlab) dm::esp32::ci_start(ci);
+    }
     if (changes & dm::Settings::DISPLAY) dm::esp32::display_configure(s.brightness, s.sleep_minutes);
   };
 

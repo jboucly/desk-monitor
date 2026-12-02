@@ -48,4 +48,7 @@
 // PNG decoder for 3D printer thumbnails (used directly by core/src/cover.cpp)
 #define LV_USE_LODEPNG 1
 
+// QR codes of CI pipeline links, when no PC can open them (core/src/widgets/ci.cpp)
+#define LV_USE_QRCODE 1
+
 #endif  // LV_CONF_H

@@ -31,6 +31,7 @@ Widgets cannot overlap or leave the grid. The firmware validates every layout ag
 | `pc_metrics` | `name` (default: the PC's name) | PC companion |
 | `pc_gauge` | `metric` (`cpu`, `ram`, `gpu`, `vram`, `disk`, `cpu_temp`, `gpu_temp`), `name`, `warn`, `crit` | PC companion |
 | `media` | `entity` (optional `media_player`) | PC companion (now playing of any app), else the Home Assistant player |
+| `ci_pipelines` | `name` (title shown above the rows, default none), `provider` (`github`, `gitlab`, default both), `repo` (part of the repo path, default all), `count` (1 to 10, default 10; the rows past the tile's height scroll vertically) | Latest CI pipelines of the user (see "CI pipelines"). One row each: status, repo · branch, run time, a GitLab-like strip of stage badges (spinning ring while running, pulse while waiting) and the commit title. A tap opens the pipeline's view (stages as columns with their jobs, a tap on a job opens it); a long press opens the pipeline in the browser |
 | `printer` | `name` (default: the printer's model) | 3D printer of the settings (see "3D printer"). 2 rows: thumbnail, file, progress, end time, temperatures; 1 row: progress line. A tap opens the full-screen view: pause/resume, stop and start (a second tap confirms), light, temperatures, last printed files |
 
 A long press on an entity tile, or a tap on `ha_climate`/`ha_cover`/`ha_slider`/`ha_select`, opens the popup of the entity's domain (`open_more_info()`, `firmware/core/src/widgets/controls.cpp`): lights (color, white, brightness), `climate`/`water_heater` (target, modes), `cover` (buttons, position, tilt), `fan` (on/off, speed, presets), `input_number`/`number` and `media_player` (a slider), `input_select`/`select` (the option list).
@@ -92,6 +93,8 @@ When a PIN is set, every write (`PUT`, `POST`) needs the `X-DM-Pin` header.
 | `PUT` | `/api/settings` | partial settings. An empty secret keeps the stored one. `security.clear_pin: true` removes the PIN |
 | `GET` | `/api/status` | `version`, `platform`, `ip`, `rssi`, `uptime`, `heap_internal`, `heap_psram`, `reset_reason` (device only: `power_on`, `panic`, `brownout`, `task_wdt`…), `last_display_state` (device only: the display state when the chip last stopped, `awake`, `asleep`, `waking` or `unknown`; `power_on` with `waking` means the supply collapsed during a wake-up) |
 | `GET` | `/api/printer` | the `printer` bus value (see "3D printer"), `{"state": "off"}` without a printer |
+| `GET` | `/api/ci` | the `ci` bus value (see "CI pipelines") |
+| `POST` | `/api/ci/test` | `{"provider": "github" \| "gitlab", "token", "url"}` → `{"result": "login · N dépôt(s) actif(s)"}`, or `422 {"error"}`. An empty `token` (or `url`) checks the stored one |
 | `GET` | `/api/ha/entities` | `[{"id", "name"}]` from the HA entity registry (`503` when HA is not connected) |
 | `POST` | `/api/ha/template` | `{"template"}` → `{"result"}`, or `422 {"error"}` with Home Assistant's message (`503` when HA is not connected) |
 | `POST` | `/api/ota` | raw firmware image (`firmware/build/desk_monitor.bin`). The screen reboots on it |
@@ -108,9 +111,18 @@ Settings shape:
   "time": { "timezone": "CET-1CEST,M3.5.0,M10.5.0/3" },
   "display": { "brightness": 100, "sleep_minutes": 5 },
   "security": { "pin": "" },
-  "printer": { "model": "creality_cr10se", "host": "192.168.1.60", "port": 0 }
+  "printer": { "model": "creality_cr10se", "host": "192.168.1.60", "port": 0 },
+  "ci": {
+    "github": { "enabled": true, "token": "", "repos": "" },
+    "gitlab": { "enabled": false, "url": "https://gitlab.com", "token": "", "projects": "" },
+    "events": "push,pull_request",
+    "branch": "",
+    "notify_success": false
+  }
 }
 ```
+
+CI tokens are secrets like the HA token: `GET` gives `has_token` instead, an empty `token` keeps the stored one, and `clear_token: true` removes it. `repos`, `projects` and `events` are comma-separated lists (see "CI pipelines").
 
 `printer.model` is an id of `protocol/printers.json` (empty: no printer; unknown ids are refused), `port` 0 means the driver's default port.
 
@@ -136,6 +148,8 @@ Data sources publish on the bus, and widgets subscribe to it (`firmware/core/inc
 | `ha_tpl/<key>` | `{"s": result, "a": {}}`, or `{"s": "unavailable", "error"}`; `key` = FNV-1a hash of the template (`HaSession::template_key`) | `HaSession` (`render_template`) |
 | `ha_hist/<entity_id>/<hours>` | `{"t0", "t1", "v": [96 numbers or null]}` | `HaSession::request_history` (asked by `Services::ha_history`) |
 | `ha_art/<entity_id>` | same shape, decoded from the player's `entity_picture` (JPEG) | media widget, through `Services::ha_fetch` |
+| `ci` | see "CI pipelines" | `CiSession` |
+| `ci_alert` | `{"text"}`: one of the user's pipelines failed (or succeeded, with `notify_success`); `App` wakes the screen and shows a toast | `CiSession` |
 | `printer` | see "3D printer" | `PrinterSession` |
 | `printer/files` | `{"recent": [...]}`, see "3D printer" | `PrinterSession` |
 | `printer/thumb/<path>` | `{"id", "w", "h", "data"}` (64×64 RGB565, base64), decoded from the printer's PNG | `PrinterSession::request_thumbnail` (asked by `Services::printer_thumbnail`) |
@@ -238,6 +252,33 @@ A tap on a session or on the usage or limits card opens a full-screen detail vie
 | `session` | the session's snapshot fields, plus `context_max` (200 000, or 1 000 000 past 200 000), `tokens {in, out, cache_read, cache_write}`, `total`, `cost`, `started` (Unix time of the first answer), `subagents [{type, description, running, tokens}]` (6 at most, running ones first) and `tools [{name, detail, status, at}]` (last 8 calls seen by the hooks, newest first; `status` = `run`, `ok`, `fail`, `denied` or `stopped`) |
 | `usage` | `models` (up to 4 model families, the busiest first), `days` (30, oldest first: `{tokens, cost, m}`, `m` = tokens by family in the order of `models`, then the others), `hours` (24 token totals of today), `projects` (top 5 over 30 days: `{name, tokens, cost}`; a session counts for the project it started in), `today`, `week`, `month` (`{tokens, cost}`) |
 | `limits` | `five_hour` and `week` as in `limits`, plus `pace` (percent used minus the percent of the window gone, when the window's start is known) and `estimated: true` when `resets_at` comes from the last big drop of the weekly use; `at`, `source`, and `history` (`[[t, five_hour_pct, week_pct]]` over 7 days, one reading per hour at most, from the desktop app's history and the status line readings the companion keeps in `claude-limits.json`) |
+
+## CI pipelines
+
+The screen follows by itself (over Wi-Fi, without the PC) the GitHub Actions and GitLab CI pipelines that the user triggered. `CiSession` (`firmware/core/include/dm/ci.h`) does the protocol; the platforms give it a blocking HTTPS GET (`main/ci_task.cpp`, which keeps the connection to the last host open; `sim/ci.cpp` with libcurl) and run `poll()` in a task, which returns how long to wait.
+
+| Forge | Token | Requests |
+| --- | --- | --- |
+| GitHub (`api.github.com`) | fine-grained, "Actions" and "Metadata" read-only (or classic `repo`) | `GET /user` (login), `GET /users/{login}/events?per_page=30` (the user's own events, private repos included), `GET /repos/{repo}/actions/runs?actor={login}&exclude_pull_requests=true&per_page=5`, `GET /repos/{repo}/actions/runs/{id}/jobs` |
+| GitLab (gitlab.com or the instance of the settings) | `read_api` | `GET /api/v4/user`, `GET /api/v4/events?after={7 days ago}&per_page=30` (the user's own events), `GET /api/v4/projects/{id}?simple=true` once per project (its path), `GET /api/v4/projects/{id}/pipelines?username={login}&per_page=5`, `GET …/pipelines/{id}/jobs`, `GET …/repository/commits/{sha}` once per pipeline (its title) |
+
+- Only the user's pipelines: GitHub's `actor` (who triggered the run, a re-run by someone else changes it) and GitLab's `username`.
+- Without repos in the settings, the discovery runs every 3 minutes, the same way on both forges: the repos of the user's own events of the last 7 days (push, pull/merge request, comment…), newest first, 10 at most. Repos of a busy group that others work on do not push the user's out. A repo that leaves that list (crowded out by a busier one) is still polled for an hour after its last activity, so that a pipeline running there does not freeze. Repos typed in the settings are followed as they are (GitLab paths are resolved once).
+- Polling: every 10 s for a repo with a pending or running pipeline, 30 s otherwise, 2 minutes for a repo without activity for an hour. The `ci` value holds the 10 newest pipelines of each forge, so that one forge never crowds out the other; their jobs are read while they run and once more when their status changes. Requests carry `If-None-Match`: GitHub's 304 answers do not count against its 5 000 requests per hour.
+- Events: `push`, `pull_request` (GitHub PR, GitLab MR pipelines), `schedule`, `manual` (workflow_dispatch, web, API, trigger), `other`. `ci.events` keeps some of them, `ci.branch` one branch.
+- Stages: GitLab's stages in pipeline order. GitHub has none: each job is a stage, matrix variants grouped (`test (ubuntu)` and `test (macos)` make the stage `test`). A stage is failed if a job failed (GitLab's `allow_failure` jobs count as passed), running if one runs or some are done while others wait, then pending, canceled, manual, success, skipped.
+- Texts are reduced to the screen's Latin-1 (`ci_screen_text`): emoji dropped, first line only.
+
+`ci` (also `GET /api/ci`):
+
+| Field | Value |
+| --- | --- |
+| `state` | `off` (no account enabled), `connecting`, `ok` (at least one account answers), `error` |
+| `error` | first account error, in French ("GitHub : token refusé") |
+| `accounts` | `[{"provider", "login", "error", "repos"}]` (repos followed) |
+| `runs` | the 8 newest pipelines: `{"provider", "id", "repo", "title", "workflow", "ref", "event", "status", "url", "created", "started", "finished", "stages": [{"name", "status", "jobs": [{"name", "status", "url", "started", "duration"}]}]}`. Statuses: `pending`, `running`, `success`, `failed`, `canceled`, `skipped`, `manual`. Times in Unix seconds (missing when unknown). GitLab MR refs show as `!12` |
+
+"Open in the browser" sends the companion's `url` action (`Services::pc_action`). Without a connected PC, the screen shows the URL as a QR code (`LV_USE_QRCODE`).
 
 ## 3D printer
 

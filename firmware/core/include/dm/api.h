@@ -57,6 +57,17 @@ class Api {
   std::function<std::string()> printer_status;
 
   /**
+   * @description State of the CI pipelines (the "ci" bus value). Empty when not wired.
+   */
+  std::function<std::string()> ci_status;
+
+  /**
+   * @description Blocking check of a CI token ("github" or "gitlab" with its instance URL). Returns true with
+   * the user's login in `out`, else false with a French message.
+   */
+  std::function<bool(const std::string &provider, const std::string &url, const std::string &token, std::string &out)> ci_test;
+
+  /**
    * @description Builds a {"error": message} response.
    */
   static HttpResponse error(int status, const std::string &message);

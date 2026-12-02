@@ -330,6 +330,11 @@ void App::build_header_status() {
     else if (pairing_sheet_) close_sheet();
   });
   bus_.subscribe("sys/toast", [this](const cJSON *v) { toast(json::str(v, "text")); });
+  // A CI pipeline of the user ended: wake the screen to show it
+  bus_.subscribe("ci_alert", [this](const cJSON *v) {
+    if (services_.wake) services_.wake();
+    toast(json::str(v, "text"));
+  });
   // Claude Code approvals: wake the screen and ask, whatever the page
   bus_.subscribe("pc/claude_asks", [this](const cJSON *v) { update_claude_asks(v); });
 }
@@ -344,6 +349,8 @@ void App::show_claude_detail(const std::string &view, const std::string &id) {
 }
 
 void App::show_printer_detail() { widgets::open_printer_detail(widget_ctx_); }
+
+void App::show_ci_detail(int index) { widgets::open_ci_detail(widget_ctx_, index); }
 
 void App::update_claude_asks(const cJSON *value) {
   const cJSON *asks = json::get(value, "asks");

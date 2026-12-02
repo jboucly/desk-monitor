@@ -42,6 +42,27 @@ HttpResponse Api::handle(const std::string &method, const std::string &path, con
 
   if (path == "/api/printer" && method == "GET") return {200, printer_status ? printer_status() : R"({"state":"off"})"};
 
+  if (path == "/api/ci" && method == "GET") return {200, ci_status ? ci_status() : R"({"state":"off","runs":[]})"};
+
+  // Checks a token typed in the editor, or the stored one when the field is left empty
+  if (path == "/api/ci/test" && method == "POST") {
+    if (!ci_test) return error(503, "CI non disponible");
+    auto request = json::parse(body);
+    const std::string provider = json::str(request.get(), "provider", "github");
+    const SettingsData s = settings_.get();
+    std::string token = json::str(request.get(), "token");
+    if (token.empty()) token = provider == "gitlab" ? s.ci_gitlab_token : s.ci_github_token;
+    std::string url = json::str(request.get(), "url");
+    if (url.empty()) url = s.ci_gitlab_url;
+    std::string out;
+    const bool ok = ci_test(provider, url, token, out);
+    cJSON *answer = cJSON_CreateObject();
+    cJSON_AddStringToObject(answer, ok ? "result" : "error", out.c_str());
+    HttpResponse response{ok ? 200 : 422, json::print(answer)};
+    cJSON_Delete(answer);
+    return response;
+  }
+
   if (path == "/api/ha/entities" && method == "GET") {
     std::string list = ha_entities ? ha_entities() : "";
     if (list.empty()) return error(503, "Home Assistant non connecté");

@@ -24,7 +24,8 @@ export type WidgetType =
   | 'claude_sessions'
   | 'claude_usage'
   | 'claude_limits'
-  | 'printer';
+  | 'printer'
+  | 'ci_pipelines';
 
 /**
  * @description What a shortcut does: Home Assistant over Wi-Fi, or the paired PC companion over the local network.
@@ -163,6 +164,27 @@ export interface Settings {
    * @description 3D printer: catalog id (protocol/printers.json, empty = none), address, port (0 = the driver's).
    */
   printer: { model: string; host: string; port: number };
+  /**
+   * @description CI pipelines: GitHub and GitLab accounts and filters. Lists are comma-separated; empty repos or
+   * projects = the ones the user worked on lately. A token is removed with clear_token.
+   */
+  ci: {
+    github: { enabled: boolean; repos: string; token?: string; has_token?: boolean; clear_token?: boolean };
+    gitlab: { enabled: boolean; url: string; projects: string; token?: string; has_token?: boolean; clear_token?: boolean };
+    events: string;
+    branch: string;
+    notify_success: boolean;
+  };
+}
+
+/**
+ * @description State of the CI pipelines (GET /api/ci), the screen's "ci" bus value.
+ */
+export interface CiState {
+  state: 'off' | 'connecting' | 'ok' | 'error';
+  error?: string;
+  accounts?: { provider: 'github' | 'gitlab'; login: string; error: string; repos: number }[];
+  runs: { provider: string; id: string; repo: string; ref: string; status: string; title: string }[];
 }
 
 /**

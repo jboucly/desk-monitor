@@ -981,3 +981,13 @@ details.rule > summary::-webkit-details-marker {
   cursor: default;
   color: var(--text3);
 }
+
+/* CI pipelines settings: account state and the wrapping row of event checkboxes */
+.settings .error {
+  color: var(--danger);
+}
+
+.row.wrap {
+  flex-wrap: wrap;
+  gap: 4px 16px;
+}
