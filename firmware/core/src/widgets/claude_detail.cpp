@@ -500,7 +500,10 @@ class ClaudeDetail {
     }
 
     // Where the reading comes from, and its age
-    std::string source = !strcmp(json::str(d, "source"), "desktop") ? "Source : app Claude" : "Source : status line de Claude Code";
+    const char *from = json::str(d, "source");
+    std::string source = !strcmp(from, "desktop")   ? "Source : app Claude"
+                         : !strcmp(from, "account") ? "Source : compte Claude"
+                                                    : "Source : status line de Claude Code";
     const double age = seconds_since(json::num(d, "at", NAN));
     if (!std::isnan(age)) source += age < 60 ? " · à l'instant" : " · il y a " + util::format_elapsed(age);
     lv_obj_t *note = theme::make_label(body_, &dm_font_14, theme::text3(), source.c_str());
