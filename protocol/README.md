@@ -225,7 +225,7 @@ The companion follows the Claude Code sessions of the PC (CLI, IDE extensions, t
 - the transcripts, `~/.claude/projects/**/*.jsonl`, for the tokens, and the subagents' meta files (`<session>/subagents/agent-<id>.meta.json`: type, description, finished);
 - the hooks it installs in `~/.claude/settings.json` (HTTP hooks to `http://127.0.0.1:47823`), for the approvals and the live state.
 
-The plan limits come from the Claude Code status line (`rate_limits`) when the relay is installed, else from the desktop app's `plan-usage-history.json`. Chats of claude.ai and of the desktop app are not visible: only the plan limits count them.
+The plan limits are the newest reading of three sources: the Claude account (the `/usage` endpoint, read every minute while the screen is connected, with Claude Code's OAuth token), the Claude Code status line (`rate_limits`, terminal CLI only) when the relay is installed, and the desktop app's `plan-usage-history.json`. Chats of claude.ai and of the desktop app are not visible: only the plan limits count them.
 
 `claude` is a full snapshot, sent after `welcome` and when something changes (once a second at most). Texts are ASCII (the screen fonts are Latin-1).
 
@@ -240,7 +240,7 @@ The plan limits come from the Claude Code status line (`rate_limits`) when the r
 | `sessions[].subagents` | optional: number of running subagents |
 | `today`, `week` | `{tokens, cost}`, cost in US dollars, an estimate at API prices |
 | `days` | 7 daily token totals, oldest first, today last |
-| `limits` | optional: `{five_hour: {pct, resets_at?}, week: {pct, resets_at?}, at, source}`, `source` = `statusline` or `desktop`, `at` = Unix time of the reading |
+| `limits` | optional: `{five_hour: {pct, resets_at?}, week: {pct, resets_at?}, at, source}`, `source` = `account` (the Claude account's `/usage`, read every minute while the screen is connected), `statusline` or `desktop`, `at` = Unix time of the reading |
 | `desktop` | true while the Claude desktop app runs |
 
 `claude_asks` lists the approvals Claude Code waits for, oldest first: `{asks: [{id, project, tool, detail}]}`, where `detail` is the command, the file or the URL (200 characters at most). The screen wakes up and shows the first one. `claude_answer {id, decision}` answers it: `allow`, `deny`, or `ask` when the user closed the popup without choosing (Claude Code then asks in the terminal at once). An approval that is answered in the terminal, or that waits more than about 100 s, leaves the list, and Claude Code then asks in the terminal as usual.

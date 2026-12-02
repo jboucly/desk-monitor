@@ -5,13 +5,15 @@
 //! - the live session registry of Claude Code (`~/.claude/sessions`), read every second;
 //! - the hooks installed in `~/.claude/settings.json`, posted to a local HTTP server (`server.rs`);
 //! - the transcripts, for the tokens (`usage.rs`);
-//! - the desktop app's plan limits (`desktop.rs`) and the status line's (`rate_limits`).
+//! - the plan limits: the Claude account's (`account.rs`), the desktop app's (`desktop.rs`) and the
+//!   status line's (`rate_limits`).
 //!
 //! A collector thread merges them into the `claude` snapshot, and the pending approvals make the
 //! `claude_asks` message. While the screen shows a detail view (`claude_view`), the collector also
 //! builds its `claude_detail`. The link task sends them to the screen when they change.
 
 pub mod install;
+mod account;
 mod desktop;
 mod limits;
 mod server;
@@ -86,6 +88,8 @@ pub struct Shared {
     hooks: Mutex<Hooks>,
     asks: Mutex<Vec<Ask>>,
     statusline_limits: Mutex<Option<Value>>,
+    /// Last reading of the Claude account's limits (`account.rs`)
+    account_limits: Mutex<Option<Value>>,
     /// Status line readings of the plan limits, for the limits view
     limits_history: Mutex<limits::History>,
     /// Detail view open on the screen: "session" (with the session id), "usage" or "limits"
@@ -233,6 +237,7 @@ impl Claude {
 pub fn start(token: String, data_dir: Option<PathBuf>) -> Claude {
     let (claude, wake_rx, snapshot_tx, detail_tx) = create(token, data_dir.map(|dir| dir.join("claude-limits.json")));
     tauri::async_runtime::spawn(server::serve(claude.shared.clone(), PORT));
+    tauri::async_runtime::spawn(account::poll(claude.shared.clone()));
     let collector = claude.shared.clone();
     std::thread::Builder::new()
         .name("claude-collector".into())
@@ -252,6 +257,7 @@ fn create(token: String, history: Option<PathBuf>) -> (Claude, mpsc::Receiver<()
         hooks: Mutex::new(Hooks::default()),
         asks: Mutex::new(Vec::new()),
         statusline_limits: Mutex::new(None),
+        account_limits: Mutex::new(None),
         limits_history: Mutex::new(limits::History::load(history)),
         view: Mutex::new(None),
         next_ask: AtomicU64::new(1),
@@ -304,7 +310,8 @@ fn collect(shared: Arc<Shared>, wake: mpsc::Receiver<()>, snapshot_tx: watch::Se
             hooks.prune(now());
             let waiting: Vec<String> = shared.asks.lock().unwrap().iter().map(|a| a.session.clone()).collect();
             let statusline = shared.statusline_limits.lock().unwrap().clone();
-            let snapshot = build_snapshot(&live, &hooks, &waiting, &usage, &desktop, statusline, now());
+            let account = shared.account_limits.lock().unwrap().clone();
+            let snapshot = build_snapshot(&live, &hooks, &waiting, &usage, &desktop, newest(statusline, account), now());
             let detail = match view.as_ref().map(|(v, id)| (v.as_str(), id.as_str())) {
                 Some(("session", id)) => session_detail(&snapshot, id, &live, &hooks, &usage),
                 Some(("usage", _)) => Some(json!({ "view": "usage" }).merge(usage.usage_detail(chrono::Local::now().date_naive()))),
@@ -413,7 +420,7 @@ fn build_snapshot(
     waiting: &[String],
     usage: &usage::Usage,
     desktop: &desktop::Desktop,
-    statusline: Option<Value>,
+    limits: Option<Value>,
     now: i64,
 ) -> Value {
     let mut rows: HashMap<String, Row> = HashMap::new();
@@ -514,13 +521,16 @@ fn build_snapshot(
         "week": { "tokens": week.tokens, "cost": round(week.cost) },
         "days": days.iter().map(|d| d.tokens).collect::<Vec<_>>(),
     });
-    // The most recent reading of the plan limits
-    let at = |v: &Option<Value>| v.as_ref().and_then(|v| v["at"].as_i64()).unwrap_or(i64::MIN);
-    let limits = if at(&statusline) >= at(&desktop.limits) { statusline } else { desktop.limits.clone() };
-    if let Some(limits) = limits {
+    if let Some(limits) = newest(limits, desktop.limits.clone()) {
         snapshot["limits"] = limits;
     }
     snapshot
+}
+
+/// The most recent of two readings of the plan limits (by their `at`), the first one on a tie.
+fn newest(a: Option<Value>, b: Option<Value>) -> Option<Value> {
+    let at = |v: &Option<Value>| v.as_ref().and_then(|v| v["at"].as_i64()).unwrap_or(i64::MIN);
+    if at(&a) >= at(&b) { a } else { b }
 }
 
 /// Plan limits from the status line input:
@@ -551,7 +561,11 @@ fn reset_time(value: &Value) -> Option<i64> {
 fn tool_label(name: &str) -> String {
     match name.strip_prefix("mcp__") {
         Some(rest) => rest.rsplit("__").next().unwrap_or(rest).replace('_', " "),
-        None => name.to_string(),
+        None => match name {
+            "ExitPlanMode" => "Plan".to_string(),
+            "AskUserQuestion" => "Question".to_string(),
+            _ => name.to_string(),
+        },
     }
 }
 
@@ -566,13 +580,43 @@ fn tool_detail(tool: &str, input: &Value, cwd: &str) -> String {
         "WebSearch" => text("query"),
         "Glob" | "Grep" => text("pattern"),
         "Task" | "Agent" => text("description"),
+        "ExitPlanMode" => text("plan").map(|plan| plain_markdown(&plan)),
+        "AskUserQuestion" => input["questions"][0]["question"].as_str().map(str::to_string),
         _ => None,
     };
-    found.unwrap_or_else(|| match input {
+    found.unwrap_or_else(|| readable_value(input))
+}
+
+/// A JSON value as plain text for the screen: strings without quotes, objects as `key: value`
+/// pairs, arrays as comma-separated items. Empty values give an empty text.
+fn readable_value(value: &Value) -> String {
+    match value {
         Value::Null => String::new(),
-        Value::Object(map) if map.is_empty() => String::new(),
-        other => other.to_string(),
-    })
+        Value::String(text) => plain_markdown(text),
+        Value::Bool(_) | Value::Number(_) => value.to_string(),
+        Value::Array(items) => items.iter().map(readable_value).filter(|t| !t.is_empty()).collect::<Vec<_>>().join(", "),
+        Value::Object(map) => map
+            .iter()
+            .map(|(key, value)| (key, readable_value(value)))
+            .filter(|(_, text)| !text.is_empty())
+            .map(|(key, text)| format!("{key}: {text}"))
+            .collect::<Vec<_>>()
+            .join(" · "),
+    }
+}
+
+/// Markdown made plain text: heading, list and quote markers and emphasis are dropped, and the
+/// lines are joined with spaces.
+fn plain_markdown(text: &str) -> String {
+    text.lines()
+        .map(|line| {
+            let line = line.trim().trim_start_matches('#').trim_start_matches('>').trim_start();
+            let line = line.strip_prefix("- ").or_else(|| line.strip_prefix("* ")).unwrap_or(line);
+            line.replace("**", "").replace("__", "").replace('`', "")
+        })
+        .filter(|line| !line.is_empty() && !line.chars().all(|c| c == '-' || c == '*' || c == '_'))
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 /// Text the screen fonts can draw (Latin-1 plus typographic punctuation), on one line, cut to
@@ -752,6 +796,15 @@ mod tests {
         assert_eq!(tool_detail("Edit", &json!({ "file_path": "/p/src/main.rs" }), "/p"), "src/main.rs");
         assert_eq!(tool_label("mcp__github__create_issue"), "create issue");
         assert_eq!(tool_detail("Other", &json!({}), "/p"), "");
+        assert_eq!(
+            tool_detail("ExitPlanMode", &json!({ "plan": "# Fix the bug\n\n- **Read** `mod.rs`\n- Test\n---" }), "/p"),
+            "Fix the bug Read mod.rs Test"
+        );
+        assert_eq!(tool_detail("AskUserQuestion", &json!({ "questions": [{ "question": "Which one?" }] }), "/p"), "Which one?");
+        assert_eq!(
+            tool_detail("mcp__x__create", &json!({ "title": "Bug", "labels": ["a", "b"], "draft": false, "body": null }), "/p"),
+            "title: Bug · labels: a, b · draft: false"
+        );
     }
 
     #[test]
