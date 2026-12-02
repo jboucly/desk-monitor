@@ -2,7 +2,7 @@
 
 [English](README.md) · **Français**
 
-Écran tactile de bureau 480×480 (Guition ESP32-S3-4848S040) qui sert d'**extension de l'ordinateur**. Il fonctionne seul en Wi-Fi : Home Assistant, météo, horloge, et ton imprimante 3D. Une application compagnon sur l'ordinateur s'y connecte par le réseau local : elle envoie les métriques du PC, la musique en cours de lecture et un tableau de bord Claude Code (sessions, sous-agents, tokens, limites du forfait ; l'écran se réveille pour autoriser un outil), et exécute les raccourcis façon Stream Deck.
+Écran tactile de bureau 480×480 (Guition ESP32-S3-4848S040) qui sert d'**extension de l'ordinateur**. Il fonctionne seul en Wi-Fi : Home Assistant, météo, horloge, ton imprimante 3D et tes pipelines CI (GitHub Actions, GitLab CI). Une application compagnon sur l'ordinateur s'y connecte par le réseau local : elle envoie les métriques du PC, la musique en cours de lecture et un tableau de bord Claude Code (sessions, sous-agents, tokens, limites du forfait ; l'écran se réveille pour autoriser un outil), et exécute les raccourcis façon Stream Deck.
 
 Les pages se configurent **à la volée** depuis un éditeur web servi par l'écran lui-même (`http://desk-monitor.local`), sans recompiler ni reflasher. Un dock en bas de l'écran mène directement à n'importe quelle page (chaque page choisit son icône dans l'éditeur) ; le glissement marche toujours.
 
@@ -26,6 +26,7 @@ Les pages se configurent **à la volée** depuis un éditeur web servi par l'éc
 | 4 | Claude Code : sessions et sous-agents en cours, autorisations données depuis l'écran (qui se réveille), tokens et limites du forfait, vues détaillées en plein écran | ✅ macOS |
 | 5 | Tuiles Home Assistant : thermostat, volets, curseurs, listes de choix, listes d'entités (statut des services), courbes d'historique, alarme et serrures avec clavier, règles d'affichage, templates, actions à l'appui et à l'appui long, visibilité conditionnelle | ✅ (vérifié dans le simulateur) |
 | 6 | Imprimantes 3D : état, progression, températures, pause/reprise/arrêt, derniers fichiers imprimés relancés depuis l'écran, calibration du plateau ou non | 🚧 Creality firmware d'origine (testé sur une CR-10 SE) ; autres marques à venir |
+| 7 | Pipelines CI : pipelines GitHub Actions et GitLab CI que tu as lancés, stages et jobs en direct, l'écran se réveille sur un échec | ✅ GitLab (testé sur l'écran) ; GitHub vérifié dans le simulateur |
 
 ## Matériel
 
@@ -58,6 +59,7 @@ Les pages se configurent **à la volée** depuis un éditeur web servi par l'éc
 | Tokens Claude | Tokens du jour et de la semaine, avec un coût estimé au tarif de l'API et un histogramme sur 7 jours. Un appui affiche 30 jours par modèle, la journée heure par heure et les projets les plus gourmands |
 | Limites Claude | Limites du forfait sur 5 heures et sur la semaine, avec l'heure de remise à zéro. Un appui affiche le compte à rebours, le rythme et une courbe sur 7 jours |
 | Imprimante 3D | Miniature, fichier, progression, temps restant et heure de fin, températures de la buse et du plateau. Un appui ouvre les commandes et les derniers fichiers imprimés |
+| Pipelines CI | Tes derniers pipelines GitHub Actions et GitLab CI : état, dépôt et branche, durée, pastilles des stages et titre du commit. Un appui ouvre les stages et leurs jobs ; un appui long ouvre le pipeline dans le navigateur |
 
 Les widgets PC, la musique de l'ordinateur et les widgets Claude ont besoin de l'application compagnon.
 
@@ -156,6 +158,26 @@ L'écran suit tout seul une imprimante 3D du réseau local, sans l'ordinateur. C
 
 Donne une adresse fixe à l'imprimante dans ta box (réservation DHCP) : l'écran ne la recherche pas si elle change. Les autres marques (Klipper/Moonraker, OctoPrint, PrusaLink, Bambu Lab) demandent leur propre pilote ; les modèles sont listés dans `protocol/printers.json` et le protocole est décrit dans [protocol/README.md](protocol/README.md#3d-printer).
 
+## Pipelines CI
+
+L'écran suit tout seul, sans l'ordinateur, les pipelines GitHub Actions et GitLab CI que tu as lancés (push, pull/merge request, planifiés, lancés à la main). Active tes comptes dans l'éditeur (*Réglages → Pipelines CI*), puis ajoute la tuile *Pipelines CI* sur une page.
+
+| | | |
+| --- | --- | --- |
+| ![Tuiles CI](docs/images/ci.png) | ![Pipeline en cours](docs/images/ci-view.png) | ![Pipeline échoué](docs/images/ci-failed.png) |
+
+- **Tuile** : une ligne par pipeline, avec son état, le dépôt et la branche, la durée, une bande de pastilles pour les stages (un anneau qui tourne pendant l'exécution) et le titre du commit. Chaque tuile peut avoir un titre et n'afficher qu'une forge ou qu'un dépôt ; les lignes qui dépassent la tuile défilent.
+- **Vue du pipeline** (appui sur une ligne) : les stages en colonnes avec leurs jobs et leurs durées. Un appui sur un job l'ouvre dans le navigateur.
+- **Ouvrir dans le navigateur** (appui long sur une ligne, ou bouton de la vue) : sur l'ordinateur grâce à l'application compagnon, sinon en QR code à scanner.
+- Un pipeline échoué réveille l'écran avec une notification. Un réglage annonce aussi les réussites.
+
+| Forge | Token |
+| --- | --- |
+| GitHub | Token « fine-grained » avec *Actions* et *Metadata* en lecture seule (ou un token classique avec `repo`) |
+| GitLab (gitlab.com ou ta propre instance) | Token d'accès personnel avec la portée `read_api` |
+
+Sans liste de dépôts, l'écran suit ceux où tu as été actif ces 7 derniers jours (push, PR/MR, commentaire…), et pas ceux d'un groupe très actif. Sinon, liste-les (`owner/repo`, `groupe/projet`). Les réglages filtrent aussi les déclencheurs affichés et une branche. Les pipelines sont interrogés toutes les 10 s pendant qu'ils tournent, toutes les 30 s sinon ; les réponses inchangées de GitHub ne comptent pas dans sa limite horaire. Les requêtes sont décrites dans [protocol/README.md](protocol/README.md#ci-pipelines) (en anglais).
+
 ## Installer depuis une release
 
 Chaque [release](https://github.com/jboucly/desk-monitor/releases) fournit des fichiers prêts à l'emploi :
@@ -184,7 +206,7 @@ cmake --build firmware/sim/build
 firmware/sim/build/desk_monitor_sim                      # fenêtre 480×480 + éditeur sur http://localhost:8080
 ```
 
-Dans le simulateur, Home Assistant est simulé : lumières, interrupteurs, thermostats, volets, curseurs, listes de choix, l'alarme et les serrures (code `1234`) réagissent comme dans HA, les capteurs ont un historique inventé, et les templates comprennent `states()` et `state_attr()` (sans les filtres Jinja). Charge le layout d'exemple avec `curl -X PUT --data-binary @docs/examples/home-assistant.json http://localhost:8080/api/layout`. La météo, elle, est bien réelle. Le simulateur attend la vraie application compagnon sur `localhost:8081`, ou simule un PC (métriques et musique) avec `--mock-pc`. Il se connecte à l'imprimante 3D de ses réglages, ou simule une imprimante Creality avec `--mock-printer`.
+Dans le simulateur, Home Assistant est simulé : lumières, interrupteurs, thermostats, volets, curseurs, listes de choix, l'alarme et les serrures (code `1234`) réagissent comme dans HA, les capteurs ont un historique inventé, et les templates comprennent `states()` et `state_attr()` (sans les filtres Jinja). Charge le layout d'exemple avec `curl -X PUT --data-binary @docs/examples/home-assistant.json http://localhost:8080/api/layout`. La météo, elle, est bien réelle. Le simulateur attend la vraie application compagnon sur `localhost:8081`, ou simule un PC (métriques et musique) avec `--mock-pc`. Il se connecte à l'imprimante 3D de ses réglages, ou simule une imprimante Creality avec `--mock-printer`. De même, `--mock-ci` simule GitHub et GitLab, avec un pipeline qui avance toutes les 6 secondes.
 
 ### Écran physique
 
@@ -214,7 +236,7 @@ Pour l'installer, glisse `Desk Monitor.app` (dans `src-tauri/target/release/bund
 
 L'app vit dans la barre des menus. Au premier lancement, elle trouve l'écran (`desk-monitor.local`) et propose l'appairage : l'écran affiche un code à 6 chiffres à saisir dans l'app. Pour tester avec le simulateur, mets l'adresse `localhost:8081`. Le PC appairé se gère dans l'éditeur, *Réglages → Ordinateur*.
 
-**Claude Code.** Dans l'app, coche *Sessions et autorisations sur l'écran* : elle ajoute des hooks HTTP à `~/.claude/settings.json` (tes autres réglages sont conservés, et une sauvegarde est faite). Quand Claude Code demande l'autorisation d'utiliser un outil, l'écran se réveille et affiche *Refuser / Autoriser* ; fermer la popup renvoie la question au terminal. Les limites du forfait viennent de l'app Claude de bureau, ou de la status line du terminal avec le second interrupteur (ta status line reste affichée ; elle donne aussi les heures de remise à zéro et une courbe plus fine). L'interrupteur s'applique aux nouvelles sessions Claude Code. Voir [Claude Code](#claude-code) pour ce que l'écran affiche.
+**Claude Code.** Dans l'app, coche *Sessions et autorisations sur l'écran* : elle ajoute des hooks HTTP à `~/.claude/settings.json` (tes autres réglages sont conservés, et une sauvegarde est faite). Quand Claude Code demande l'autorisation d'utiliser un outil, l'écran se réveille et affiche *Refuser / Autoriser* ; fermer la popup renvoie la question au terminal. Les limites du forfait sont lues sur ton compte Claude chaque minute tant que l'écran est connecté (comme `/usage`, avec la connexion de Claude Code, qui n'est jamais renouvelée : Claude Code reste connecté). L'app Claude de bureau et la status line du terminal (second interrupteur : ta status line reste affichée) servent aussi, et la valeur la plus récente l'emporte. Les interrupteurs s'appliquent aux nouvelles sessions Claude Code. Voir [Claude Code](#claude-code) pour ce que l'écran affiche.
 
 Sur macOS, l'app demande l'accès au *réseau local*, et les raccourcis clavier l'autorisation *Accessibilité* (bouton dans l'app). La musique en cours de lecture est lue avec [mediaremote-adapter](https://github.com/ungive/mediaremote-adapter), comme le fait boring.notch : aucune autorisation supplémentaire.
 
@@ -229,10 +251,10 @@ DM_DEVICE=http://desk-monitor.local npm run dev          # … ou vers l'écran 
 
 ```
 firmware/
-  core/        C++ portable : bus de données, layout, thèmes, widgets, session HA, lien PC, météo, pochettes, API REST
-  main/        couche ESP32 : écran ST7701S + tactile GT911, LittleFS, Wi-Fi, WebSocket HA et PC, HTTP, OTA
+  core/        C++ portable : bus de données, layout, thèmes, widgets, session HA, lien PC, imprimante 3D, pipelines CI, météo, pochettes, API REST
+  main/        couche ESP32 : écran ST7701S + tactile GT911, LittleFS, Wi-Fi, WebSocket HA, PC et imprimante, interrogation HTTPS de la CI, HTTP, OTA
   bootloader_components/  rétroéclairage éteint dès le démarrage (pas de flash blanc)
-  sim/         simulateur SDL2 (même code core/, HA et PC simulés, captures PNG scriptables)
+  sim/         simulateur SDL2 (même code core/, HA, PC, imprimante et forges simulés, captures PNG scriptables)
   data/        layout par défaut
   tools/       génération des polices et icônes, environnement ESP-IDF
 web/           éditeur (Vite + Preact + TypeScript), compilé en une page gzippée embarquée dans le firmware

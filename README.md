@@ -2,7 +2,7 @@
 
 **English** · [Français](README.fr.md)
 
-A 480×480 desk touch screen (Guition ESP32-S3-4848S040) that acts as an **extension of your computer**. It works on its own over Wi-Fi: Home Assistant, weather, clock, and your 3D printer. A companion app on the computer connects to it over the local network: it sends PC metrics, the music currently playing and a Claude Code dashboard (sessions, subagents, tokens, plan limits; the screen wakes up to approve a tool call), and runs Stream Deck-style shortcuts.
+A 480×480 desk touch screen (Guition ESP32-S3-4848S040) that acts as an **extension of your computer**. It works on its own over Wi-Fi: Home Assistant, weather, clock, your 3D printer and your CI pipelines (GitHub Actions, GitLab CI). A companion app on the computer connects to it over the local network: it sends PC metrics, the music currently playing and a Claude Code dashboard (sessions, subagents, tokens, plan limits; the screen wakes up to approve a tool call), and runs Stream Deck-style shortcuts.
 
 Pages are configured **on the fly** from a web editor served by the screen itself (`http://desk-monitor.local`), with no rebuild and no reflash. A dock at the bottom of the screen jumps straight to any page (each page picks its icon in the editor); swiping still works.
 
@@ -29,6 +29,7 @@ Pages are configured **on the fly** from a web editor served by the screen itsel
 | 4 | Claude Code: running sessions and subagents, approvals answered from the screen (it wakes up), tokens and plan limits, full-screen detail views | ✅ macOS |
 | 5 | Home Assistant tiles: thermostat, covers, sliders, choice lists, entity lists (service status), history curves, alarm and locks with a keypad, display rules, templates, tap/long press actions, conditional visibility | ✅ (checked in the simulator) |
 | 6 | 3D printers: state, progress, temperatures, pause/resume/stop, last printed files started again from the screen, bed calibration on or off | 🚧 Creality stock firmware (tested on a CR-10 SE); other brands to come |
+| 7 | CI pipelines: GitHub Actions and GitLab CI pipelines you triggered, stages and jobs live, the screen wakes up on a failure | ✅ GitLab (tested on the screen); GitHub checked in the simulator |
 
 ## Hardware
 
@@ -61,6 +62,7 @@ Pages are configured **on the fly** from a web editor served by the screen itsel
 | Claude tokens | Tokens of the day and of the week, with an estimated cost at API prices and a 7-day histogram. A tap shows 30 days by model, today by hour and the busiest projects |
 | Claude limits | The plan's 5-hour and weekly limits, with their reset time. A tap shows the countdown, the pace and a 7-day curve |
 | 3D printer | Thumbnail, file, progress, time left and end time, nozzle and bed temperatures. A tap opens the controls and the last printed files |
+| CI pipelines | Your latest GitHub Actions and GitLab CI pipelines: status, repo and branch, run time, stage badges and commit title. A tap opens the stages and their jobs; a long press opens the pipeline in the browser |
 
 The PC widgets, the computer's music and the Claude widgets need the companion app.
 
@@ -159,6 +161,26 @@ The screen follows a 3D printer of the local network by itself, without the comp
 
 Give the printer a fixed address in your router (DHCP reservation): the screen does not look for it again when it changes. Other brands (Klipper/Moonraker, OctoPrint, PrusaLink, Bambu Lab) need their own driver; the models are listed in `protocol/printers.json` and the protocol is described in [protocol/README.md](protocol/README.md#3d-printer).
 
+## CI pipelines
+
+The screen follows by itself, without the computer, the GitHub Actions and GitLab CI pipelines that you triggered (push, pull/merge request, schedule, manual run). Enable your accounts in the editor (*Réglages → Pipelines CI*), then add the *Pipelines CI* tile to a page.
+
+| | | |
+| --- | --- | --- |
+| ![CI tiles](docs/images/ci.png) | ![Running pipeline](docs/images/ci-view.png) | ![Failed pipeline](docs/images/ci-failed.png) |
+
+- **Tile**: one row per pipeline, with its status, repo and branch, run time, a strip of stage badges (a spinning ring while running) and the commit title. Each tile can have a title and show one forge or one repo only; rows past the tile's height scroll.
+- **Pipeline view** (tap a row): the stages as columns with their jobs and durations. A tap on a job opens it in the browser.
+- **Open in the browser** (long press on a row, or the button of the view): on the computer through the companion app, otherwise as a QR code to scan.
+- A failed pipeline wakes the screen up with a toast. A setting also announces the successes.
+
+| Forge | Token |
+| --- | --- |
+| GitHub | Fine-grained token with *Actions* and *Metadata* read-only (or a classic token with `repo`) |
+| GitLab (gitlab.com or your own instance) | Personal access token with the `read_api` scope |
+
+Without a repo list, the screen follows the repos you were active in over the last 7 days (push, PR/MR, comment…), and not those of a busy group. Otherwise list them (`owner/repo`, `group/project`). The settings also filter the triggers shown and a branch. Pipelines are polled every 10 s while they run, every 30 s otherwise; GitHub's unchanged answers do not count against its hourly limit. The requests are described in [protocol/README.md](protocol/README.md#ci-pipelines).
+
 ## Install from a release
 
 Each [release](https://github.com/jboucly/desk-monitor/releases) ships ready-made files:
@@ -187,7 +209,7 @@ cmake --build firmware/sim/build
 firmware/sim/build/desk_monitor_sim                      # 480×480 window + editor on http://localhost:8080
 ```
 
-Home Assistant is simulated: lights, switches, thermostats, covers, sliders, choice lists, the alarm and locks (code `1234`) react as they would in HA, sensors have a made-up history, and templates understand `states()` and `state_attr()` (no Jinja filters). Load the example layout with `curl -X PUT --data-binary @docs/examples/home-assistant.json http://localhost:8080/api/layout`. The weather is real. The simulator waits for the real companion app on `localhost:8081`, or fakes a PC (metrics and music) with `--mock-pc`. It connects to the 3D printer of its settings, or fakes a Creality printer with `--mock-printer`.
+Home Assistant is simulated: lights, switches, thermostats, covers, sliders, choice lists, the alarm and locks (code `1234`) react as they would in HA, sensors have a made-up history, and templates understand `states()` and `state_attr()` (no Jinja filters). Load the example layout with `curl -X PUT --data-binary @docs/examples/home-assistant.json http://localhost:8080/api/layout`. The weather is real. The simulator waits for the real companion app on `localhost:8081`, or fakes a PC (metrics and music) with `--mock-pc`. It connects to the 3D printer of its settings, or fakes a Creality printer with `--mock-printer`. In the same way, `--mock-ci` fakes GitHub and GitLab, with a pipeline that moves every 6 seconds.
 
 ### Real screen
 
@@ -217,7 +239,7 @@ To install it, drag `Desk Monitor.app` (in `src-tauri/target/release/bundle/maco
 
 The app lives in the menu bar. On first launch, it finds the screen (`desk-monitor.local`) and offers to pair: the screen shows a 6-digit code to type in the app. To try it with the simulator, set the address to `localhost:8081`. The paired PC is managed in the editor, *Réglages → Ordinateur*.
 
-**Claude Code.** In the app, tick *Sessions et autorisations sur l'écran*: it adds HTTP hooks to `~/.claude/settings.json` (your other settings are kept, and a backup is made). When Claude Code asks to approve a tool call, the screen wakes up and shows *Refuser / Autoriser*; closing the popup sends the question back to the terminal. The plan limits come from the Claude desktop app, or from the terminal's status line with the second switch (your status line stays; it also gives the reset times and a finer curve). The switch takes effect in new Claude Code sessions. See [Claude Code](#claude-code) for what the screen shows.
+**Claude Code.** In the app, tick *Sessions et autorisations sur l'écran*: it adds HTTP hooks to `~/.claude/settings.json` (your other settings are kept, and a backup is made). When Claude Code asks to approve a tool call, the screen wakes up and shows *Refuser / Autoriser*; closing the popup sends the question back to the terminal. The plan limits are read from your Claude account every minute while the screen is connected (like `/usage`, with Claude Code's login, which is never refreshed so Claude Code stays logged in). The Claude desktop app and the terminal's status line (second switch: your status line stays) are used too, and the newest value wins. The switches take effect in new Claude Code sessions. See [Claude Code](#claude-code) for what the screen shows.
 
 On macOS, the app asks for *Local Network* access, and keyboard shortcuts need the *Accessibility* permission (button in the app). The music currently playing is read with [mediaremote-adapter](https://github.com/ungive/mediaremote-adapter), like boring.notch does: no extra permission.
 
@@ -232,10 +254,10 @@ DM_DEVICE=http://desk-monitor.local npm run dev          # … or to the real sc
 
 ```
 firmware/
-  core/        portable C++: data bus, layout, themes, widgets, HA session, PC link, weather, covers, REST API
-  main/        ESP32 layer: ST7701S display + GT911 touch, LittleFS, Wi-Fi, HA and PC WebSockets, HTTP, OTA
+  core/        portable C++: data bus, layout, themes, widgets, HA session, PC link, 3D printer, CI pipelines, weather, covers, REST API
+  main/        ESP32 layer: ST7701S display + GT911 touch, LittleFS, Wi-Fi, HA, PC and printer WebSockets, HTTPS polling of the CI, HTTP, OTA
   bootloader_components/  backlight off from boot (no white flash)
-  sim/         SDL2 simulator (same core/ code, simulated HA and PC, scriptable PNG screenshots)
+  sim/         SDL2 simulator (same core/ code, simulated HA, PC, printer and forges, scriptable PNG screenshots)
   data/        default layout
   tools/       font and icon generation, ESP-IDF environment
 web/           editor (Vite + Preact + TypeScript), built into one gzipped page embedded in the firmware
