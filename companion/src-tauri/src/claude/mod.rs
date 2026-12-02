@@ -551,7 +551,11 @@ fn reset_time(value: &Value) -> Option<i64> {
 fn tool_label(name: &str) -> String {
     match name.strip_prefix("mcp__") {
         Some(rest) => rest.rsplit("__").next().unwrap_or(rest).replace('_', " "),
-        None => name.to_string(),
+        None => match name {
+            "ExitPlanMode" => "Plan".to_string(),
+            "AskUserQuestion" => "Question".to_string(),
+            _ => name.to_string(),
+        },
     }
 }
 
@@ -566,13 +570,43 @@ fn tool_detail(tool: &str, input: &Value, cwd: &str) -> String {
         "WebSearch" => text("query"),
         "Glob" | "Grep" => text("pattern"),
         "Task" | "Agent" => text("description"),
+        "ExitPlanMode" => text("plan").map(|plan| plain_markdown(&plan)),
+        "AskUserQuestion" => input["questions"][0]["question"].as_str().map(str::to_string),
         _ => None,
     };
-    found.unwrap_or_else(|| match input {
+    found.unwrap_or_else(|| readable_value(input))
+}
+
+/// A JSON value as plain text for the screen: strings without quotes, objects as `key: value`
+/// pairs, arrays as comma-separated items. Empty values give an empty text.
+fn readable_value(value: &Value) -> String {
+    match value {
         Value::Null => String::new(),
-        Value::Object(map) if map.is_empty() => String::new(),
-        other => other.to_string(),
-    })
+        Value::String(text) => plain_markdown(text),
+        Value::Bool(_) | Value::Number(_) => value.to_string(),
+        Value::Array(items) => items.iter().map(readable_value).filter(|t| !t.is_empty()).collect::<Vec<_>>().join(", "),
+        Value::Object(map) => map
+            .iter()
+            .map(|(key, value)| (key, readable_value(value)))
+            .filter(|(_, text)| !text.is_empty())
+            .map(|(key, text)| format!("{key}: {text}"))
+            .collect::<Vec<_>>()
+            .join(" · "),
+    }
+}
+
+/// Markdown made plain text: heading, list and quote markers and emphasis are dropped, and the
+/// lines are joined with spaces.
+fn plain_markdown(text: &str) -> String {
+    text.lines()
+        .map(|line| {
+            let line = line.trim().trim_start_matches('#').trim_start_matches('>').trim_start();
+            let line = line.strip_prefix("- ").or_else(|| line.strip_prefix("* ")).unwrap_or(line);
+            line.replace("**", "").replace("__", "").replace('`', "")
+        })
+        .filter(|line| !line.is_empty() && !line.chars().all(|c| c == '-' || c == '*' || c == '_'))
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 /// Text the screen fonts can draw (Latin-1 plus typographic punctuation), on one line, cut to
@@ -752,6 +786,15 @@ mod tests {
         assert_eq!(tool_detail("Edit", &json!({ "file_path": "/p/src/main.rs" }), "/p"), "src/main.rs");
         assert_eq!(tool_label("mcp__github__create_issue"), "create issue");
         assert_eq!(tool_detail("Other", &json!({}), "/p"), "");
+        assert_eq!(
+            tool_detail("ExitPlanMode", &json!({ "plan": "# Fix the bug\n\n- **Read** `mod.rs`\n- Test\n---" }), "/p"),
+            "Fix the bug Read mod.rs Test"
+        );
+        assert_eq!(tool_detail("AskUserQuestion", &json!({ "questions": [{ "question": "Which one?" }] }), "/p"), "Which one?");
+        assert_eq!(
+            tool_detail("mcp__x__create", &json!({ "title": "Bug", "labels": ["a", "b"], "draft": false, "body": null }), "/p"),
+            "title: Bug · labels: a, b · draft: false"
+        );
     }
 
     #[test]
