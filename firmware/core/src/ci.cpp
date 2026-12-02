@@ -15,8 +15,8 @@ namespace {
 
 // Longest answer kept: past it the forge is asked for less (per_page) anyway
 constexpr size_t MAX_ETAGS = 64;
-// Pipelines remembered (shown or not), so that a pipeline that leaves the top still finishes its toasts
-constexpr size_t MAX_KNOWN = 24;
+// Pipelines remembered per forge (shown or not), so that a pipeline that leaves the top still finishes its toasts
+constexpr size_t MAX_KNOWN = CiSession::MAX_RUNS + 4;
 // A repo without active pipelines for this long is polled at QUIET_SECONDS
 constexpr double QUIET_AFTER = 3600;
 
@@ -309,6 +309,12 @@ void CiSession::poll_account(Account &account, double now, unsigned generation) 
       if (it != account.repos.end()) repos.push_back(*it);
       else repos.push_back({ref.project, ref.path, 0, now});
     }
+    // A repo pushed out of the user's latest events by a busier one is still followed for an hour after its
+    // last activity, so that a pipeline still running there does not freeze on the screen
+    for (const Repo &repo : account.repos) {
+      const bool kept = std::any_of(repos.begin(), repos.end(), [&](const Repo &r) { return r.project == repo.project; });
+      if (!kept && !account.fixed && now - repo.last_active < QUIET_AFTER) repos.push_back(repo);
+    }
     account.repos = std::move(repos);
     if (account.fixed) account.next_discover = now + DISCOVER_SECONDS;
   }
@@ -340,11 +346,7 @@ void CiSession::poll_account(Account &account, double now, unsigned generation) 
     std::vector<CiRun> stale;
     {
       std::lock_guard<std::mutex> lock(mutex_);
-      std::vector<const CiRun *> shown;
-      for (const auto &[key, run] : runs_) shown.push_back(&run);
-      std::sort(shown.begin(), shown.end(), [](const CiRun *a, const CiRun *b) { return a->created > b->created; });
-      if (shown.size() > MAX_RUNS) shown.resize(MAX_RUNS);
-      for (const CiRun *run : shown) {
+      for (const CiRun *run : shown_locked()) {
         if (run->provider != provider.name() || run->project != repo.project.c_str()) continue;
         if (ci_active(run->status) || run->jobs_status != run->status) stale.push_back(*run);
       }
@@ -388,10 +390,12 @@ void CiSession::merge_runs(CiVector<CiRun> runs) {
     if (!std::isnan(run.started)) known.started = run.started;
     if (!std::isnan(run.finished)) known.finished = run.finished;
   }
-  // Forget the oldest pipelines
-  if (runs_.size() > MAX_KNOWN) {
+  // Forget the oldest pipelines of each forge
+  for (const char *forge : {"github", "gitlab"}) {
     std::vector<std::pair<double, CiString>> order;
-    for (const auto &[key, run] : runs_) order.emplace_back(run.created, key);
+    for (const auto &[key, run] : runs_)
+      if (run.provider == forge) order.emplace_back(run.created, key);
+    if (order.size() <= MAX_KNOWN) continue;
     std::sort(order.begin(), order.end());
     for (size_t i = 0; i < order.size() - MAX_KNOWN; i++) runs_.erase(order[i].second);
   }
@@ -400,6 +404,22 @@ void CiSession::merge_runs(CiVector<CiRun> runs) {
     cJSON_AddStringToObject(alert, "text", text.c_str());
     bus_.post("ci_alert", alert);
   }
+}
+
+std::vector<const CiRun *> CiSession::shown_locked() const {
+  std::vector<const CiRun *> all;
+  for (const auto &[key, run] : runs_) all.push_back(&run);
+  std::sort(all.begin(), all.end(), [](const CiRun *a, const CiRun *b) { return a->created > b->created; });
+  std::vector<const CiRun *> shown;
+  size_t github = 0, gitlab = 0;
+  for (const CiRun *run : all) {
+    size_t &count = run->provider == "github" ? github : gitlab;
+    if (count < MAX_RUNS) {
+      count++;
+      shown.push_back(run);
+    }
+  }
+  return shown;
 }
 
 bool CiSession::keep(const CiRun &run) const {
@@ -436,12 +456,8 @@ cJSON *CiSession::tree_locked(bool with_accounts) const {
   if (state_ == "error" && error.empty()) error = "token manquant";
   cJSON_AddStringToObject(root, "error", error.c_str());
 
-  std::vector<const CiRun *> shown;
-  for (const auto &[key, run] : runs_) shown.push_back(&run);
-  std::sort(shown.begin(), shown.end(), [](const CiRun *a, const CiRun *b) { return a->created > b->created; });
-  if (shown.size() > MAX_RUNS) shown.resize(MAX_RUNS);
   cJSON *runs = cJSON_AddArrayToObject(root, "runs");
-  for (const CiRun *run : shown) {
+  for (const CiRun *run : shown_locked()) {
     cJSON *r = cJSON_CreateObject();
     cJSON_AddStringToObject(r, "provider", run->provider.c_str());
     cJSON_AddStringToObject(r, "id", run->id.c_str());

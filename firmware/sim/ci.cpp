@@ -89,9 +89,11 @@ dm::CiResponse MockForge::get(const std::string &url, const std::vector<std::str
   if (!base_) base_ = now - 95;
 
   // GitHub
-  if (url.find("api.github.com/user/repos") != std::string::npos) {
-    return ok(R"([{"full_name":"acme/desk-app","pushed_at":")" + iso(now - 100) +
-              R"(","archived":false},{"full_name":"acme/api","pushed_at":")" + iso(now - 3000) + R"(","archived":false}])");
+  if (url.find("api.github.com/users/dev/events") != std::string::npos) {
+    return ok(R"([{"type":"PushEvent","repo":{"name":"acme/desk-app"},"created_at":")" + iso(now - 100) +
+              R"("},{"type":"PullRequestEvent","repo":{"name":"acme/api"},"created_at":")" + iso(now - 3000) +
+              R"("},{"type":"PushEvent","repo":{"name":"acme/desk-app"},"created_at":")" + iso(now - 3100) +
+              R"("},{"type":"PushEvent","repo":{"name":"acme/old"},"created_at":")" + iso(now - 30 * 86400) + R"("}])");
   }
   if (url.find("api.github.com/user") != std::string::npos) return ok(R"({"login":"dev"})");
   if (url.find("/actions/runs/1003/jobs") != std::string::npos) return ok(github_jobs("1003"));
@@ -101,8 +103,9 @@ dm::CiResponse MockForge::get(const std::string &url, const std::vector<std::str
 
   // GitLab
   if (url.find("/api/v4/user") != std::string::npos) return ok(R"({"username":"dev"})");
-  if (url.find("/api/v4/projects?") != std::string::npos)
-    return ok(R"([{"id":42,"path_with_namespace":"home/firmware"}])");
+  if (url.find("/api/v4/events") != std::string::npos)
+    return ok(R"([{"project_id":42,"action_name":"pushed to"},{"project_id":null,"action_name":"joined"},{"project_id":42,"action_name":"opened"}])");
+  if (url.find("/api/v4/projects/42?") != std::string::npos) return ok(R"({"id":42,"path_with_namespace":"home/firmware"})");
   if (url.find("/repository/commits/") != std::string::npos) return ok(R"({"title":"Bump LVGL to 9.5 🚀"})");
   if (url.find("/pipelines/77/jobs") != std::string::npos) {
     const std::string t = iso(now - 4000);

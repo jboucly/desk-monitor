@@ -10,10 +10,6 @@ namespace dm {
 
 namespace {
 
-// Repos pushed to within this many seconds are followed by the discovery
-constexpr double RECENT_PUSH = 2 * 86400;
-constexpr int DISCOVER_COUNT = 10;
-constexpr int RUNS_PER_REPO = 5;
 
 double iso(const cJSON *obj, const char *key) {
   const double t = util::parse_iso8601(json::str(obj, key, nullptr));
@@ -62,24 +58,29 @@ class GitHub : public CiProvider {
     bool changed;
     if (!get("/user", tree, changed, error, false)) return false;
     login = json::str(tree.get(), "login");
+    login_ = login;
     if (login.empty()) error = "réponse inattendue de GitHub";
     return !login.empty();
   }
 
   bool discover(std::vector<CiRepoRef> &out, std::string &error) override {
+    // The authenticated user's own events include those of their private repos
     json::Ptr tree;
     bool changed;
     // No ETag: a 304 has no body, and the list is rebuilt from it every time
-    if (!get("/user/repos?sort=pushed&per_page=" + std::to_string(DISCOVER_COUNT), tree, changed, error, false)) return false;
+    if (!get("/users/" + login_ + "/events?per_page=" + std::to_string(CI_EVENTS_COUNT), tree, changed, error, false))
+      return false;
+    // No date filter on GitHub's side; without a set clock, keep them all
     const double now = static_cast<double>(time(nullptr));
-    const cJSON *repo = nullptr;
-    cJSON_ArrayForEach(repo, tree.get()) {
-      const double pushed = iso(repo, "pushed_at");
-      // Without a set clock, keep them all
-      if (now > 1700000000 && !std::isnan(pushed) && now - pushed > RECENT_PUSH) continue;
-      if (json::boolean(repo, "archived")) continue;
-      const char *path = json::str(repo, "full_name");
-      if (*path) out.push_back({path, path});
+    const cJSON *item = nullptr;
+    cJSON_ArrayForEach(item, tree.get()) {
+      const double at = iso(item, "created_at");
+      if (now > 1700000000 && !std::isnan(at) && now - at > CI_RECENT_DAYS * 86400.0) continue;
+      const std::string path = json::str(json::get(item, "repo"), "name");
+      if (path.empty()) continue;
+      if (std::find_if(out.begin(), out.end(), [&](const CiRepoRef &r) { return r.project == path; }) != out.end()) continue;
+      out.push_back({path, path});
+      if (out.size() >= static_cast<size_t>(CI_DISCOVER_COUNT)) break;
     }
     return true;
   }
@@ -97,7 +98,7 @@ class GitHub : public CiProvider {
             std::string &error) override {
     json::Ptr tree;
     const std::string path = "/repos/" + repo.project + "/actions/runs?exclude_pull_requests=true&per_page=" +
-                             std::to_string(RUNS_PER_REPO) + "&actor=" + login;
+                             std::to_string(CI_RUNS_PER_REPO) + "&actor=" + login;
     if (!get(path, tree, changed, error)) return false;
     if (!changed) return true;
     const cJSON *item = nullptr;
@@ -154,6 +155,9 @@ class GitHub : public CiProvider {
 
  protected:
   std::string auth_header() const override { return "Authorization: Bearer " + token_; }
+
+ private:
+  std::string login_;  // from user(), for the events of discover()
 };
 
 }  // namespace

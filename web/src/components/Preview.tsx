@@ -158,6 +158,7 @@ function WidgetFace({ widget, theme }: { widget: Widget; theme: Theme }) {
       const dot = { ok: '#4ADE80', run: theme.accent, wait: '#7D86A3', fail: '#F87171', skip: '#7D86A3' } as Record<string, string>;
       return (
         <div class="face face-metrics">
+          {p.name && <span class="small muted ellipsis">{p.name}</span>}
           {rows.map((r) => (
             <span key={r.name} class="small ellipsis">
               <span style={{ color: r.color }}>●</span> {r.name} <span class="muted">{widget.w > 1 ? r.time : ''}</span>

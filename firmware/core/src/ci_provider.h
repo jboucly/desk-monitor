@@ -11,6 +11,19 @@
 
 namespace dm {
 
+/*
+  Discovery, the same on every forge: the repos of the user's own latest events (push, pull/merge request,
+  comment…), newest first, so that the repos of a busy group that others work on do not push theirs out.
+*/
+// Repos followed by the discovery
+constexpr int CI_DISCOVER_COUNT = 10;
+// Events older than this many days are left out
+constexpr int CI_RECENT_DAYS = 7;
+// Events read per discovery: GitHub's are ~2 KB each, and the device caps answers at 160 KB
+constexpr int CI_EVENTS_COUNT = 30;
+// Pipelines read per repo
+constexpr int CI_RUNS_PER_REPO = 5;
+
 /**
  * @description A repo found by the discovery.
  */
@@ -37,7 +50,8 @@ class CiProvider {
   virtual bool user(std::string &login, std::string &error) = 0;
 
   /**
-   * @description Repos the user pushed to or worked on lately, most recent first.
+   * @description Repos of the user's own events of the last CI_RECENT_DAYS days, most recent first, at most
+   * CI_DISCOVER_COUNT. Called after user().
    */
   virtual bool discover(std::vector<CiRepoRef> &out, std::string &error) = 0;
 

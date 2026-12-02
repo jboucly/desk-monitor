@@ -280,7 +280,7 @@ export function SettingsView({ onError, onSaved }: { onError: (message: string) 
         <h3>Pipelines CI</h3>
         <small class="hint">
           L’écran affiche les pipelines que tu as lancés (push, PR/MR…) et les suit en direct. Sans liste de dépôts, il suit
-          ceux où tu as poussé récemment.
+          ceux où tu as été actif ces 7 derniers jours (push, PR/MR, commentaire…).
         </small>
 
         <label class="check">

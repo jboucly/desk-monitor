@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cstring>
+#include <ctime>
 
 #include "ci_provider.h"
 #include "dm/util.h"
@@ -10,8 +11,6 @@ namespace dm {
 
 namespace {
 
-constexpr int DISCOVER_COUNT = 10;
-constexpr int RUNS_PER_REPO = 5;
 
 double iso(const cJSON *obj, const char *key) {
   const double t = util::parse_iso8601(json::str(obj, key, nullptr));
@@ -70,17 +69,49 @@ class GitLab : public CiProvider {
   }
 
   bool discover(std::vector<CiRepoRef> &out, std::string &error) override {
+    std::string path = "/api/v4/events?per_page=" + std::to_string(CI_EVENTS_COUNT);
+    // `after` is a day, exclusive; without a set clock, take the latest events whatever their date
+    const time_t now = time(nullptr);
+    if (now > 1700000000) {
+      const time_t from = now - (CI_RECENT_DAYS + 1) * 86400;
+      struct tm utc;
+      gmtime_r(&from, &utc);
+      char day[16];
+      strftime(day, sizeof day, "%Y-%m-%d", &utc);
+      path += "&after=";
+      path += day;
+    }
     json::Ptr tree;
     bool changed;
-    const std::string path = "/api/v4/projects?membership=true&simple=true&archived=false&order_by=last_activity_at&per_page=" +
-                             std::to_string(DISCOVER_COUNT);
     // No ETag: a 304 has no body, and the list is rebuilt from it every time
     if (!get(path, tree, changed, error, false)) return false;
+    std::vector<long long> ids;
     const cJSON *item = nullptr;
     cJSON_ArrayForEach(item, tree.get()) {
-      const double id = json::num(item, "id", -1);
+      const double id = json::num(item, "project_id", -1);
       if (id < 0) continue;
-      out.push_back({std::to_string(static_cast<long long>(id)), json::str(item, "path_with_namespace")});
+      const long long project = static_cast<long long>(id);
+      if (std::find(ids.begin(), ids.end(), project) == ids.end()) ids.push_back(project);
+      if (ids.size() >= static_cast<size_t>(CI_DISCOVER_COUNT)) break;
+    }
+    tree.reset();
+
+    // Events only give the project's id: its path is read once and remembered
+    for (long long project : ids) {
+      const CiString key = ci_string(std::to_string(project));
+      auto it = paths_.find(key);
+      if (it == paths_.end()) {
+        json::Ptr info;
+        if (!get("/api/v4/projects/" + std::to_string(project) + "?simple=true", info, changed, error, false)) {
+          // A project the user lost access to: leave it out; a network error stops the discovery
+          if (last_status() == 403 || last_status() == 404) continue;
+          return false;
+        }
+        const char *name = json::str(info.get(), "path_with_namespace");
+        if (!*name) continue;
+        it = paths_.emplace(key, ci_string(name)).first;
+      }
+      out.push_back({key.c_str(), it->second.c_str()});
     }
     return true;
   }
@@ -100,7 +131,7 @@ class GitLab : public CiProvider {
             std::string &error) override {
     json::Ptr tree;
     const std::string path = "/api/v4/projects/" + repo.project + "/pipelines?order_by=id&per_page=" +
-                             std::to_string(RUNS_PER_REPO) + "&username=" + encode(login);
+                             std::to_string(CI_RUNS_PER_REPO) + "&username=" + encode(login);
     if (!get(path, tree, changed, error)) return false;
     if (!changed) return true;
     const cJSON *item = nullptr;
@@ -176,6 +207,9 @@ class GitLab : public CiProvider {
 
  protected:
   std::string auth_header() const override { return "PRIVATE-TOKEN: " + token_; }
+
+ private:
+  CiMap<CiString, CiString> paths_;  // project id → "group/project"
 };
 
 }  // namespace

@@ -79,7 +79,7 @@ struct CiConfig {
   bool gitlab = false;
   std::string gitlab_url = "https://gitlab.com";
   std::string gitlab_token;
-  std::vector<std::string> gitlab_projects;  // "group/project" paths; empty = recently active projects
+  std::vector<std::string> gitlab_projects;  // "group/project" paths; empty = the projects the user was active in lately
   std::vector<std::string> events;           // normalized events to keep (see CiRun::event); empty = all
   std::string branch;                        // only this branch, empty = all
   bool notify_success = false;               // toast when a pipeline succeeds, not only when it fails
@@ -150,8 +150,8 @@ class CiProvider;
  */
 class CiSession {
  public:
-  // Pipelines in the "ci" bus value
-  static constexpr size_t MAX_RUNS = 8;
+  // Pipelines of each forge in the "ci" bus value (newest first), so that one forge never crowds out the other
+  static constexpr size_t MAX_RUNS = 10;
   // Poll period of a repo with an active pipeline, of the others, and of the repo discovery (seconds)
   static constexpr int ACTIVE_SECONDS = 10;
   static constexpr int IDLE_SECONDS = 30;
@@ -217,6 +217,10 @@ class CiSession {
   bool keep(const CiRun &run) const;
   void notify_locked(const CiRun &before, const CiRun &after, std::vector<std::string> &toasts) const;
   cJSON *tree_locked(bool with_accounts) const;
+  /**
+   * @description The pipelines of the "ci" value: the newest MAX_RUNS of each forge, newest first.
+   */
+  std::vector<const CiRun *> shown_locked() const;
   void publish(bool with_accounts);
 
   Bus &bus_;

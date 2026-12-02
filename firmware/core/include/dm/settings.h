@@ -32,11 +32,11 @@ struct SettingsData {
   // CI pipelines (protocol/README.md, "CI pipelines"); lists are comma-separated
   bool ci_github = false;
   std::string ci_github_token;
-  std::string ci_github_repos;  // "owner/name, …", empty = the repos pushed to lately
+  std::string ci_github_repos;  // "owner/name, …", empty = the repos of the user's recent events
   bool ci_gitlab = false;
   std::string ci_gitlab_url = "https://gitlab.com";
   std::string ci_gitlab_token;
-  std::string ci_gitlab_projects;  // "group/project, …", empty = the recently active projects
+  std::string ci_gitlab_projects;  // "group/project, …", empty = the projects of the user's recent events
   std::string ci_events;           // "push, pull_request, schedule, manual, other", empty = all
   std::string ci_branch;           // only this branch, empty = all
   bool ci_notify_success = false;  // toast on success too, not only on failure

@@ -596,6 +596,9 @@ export function Inspector({ widget, page, entities, onChange, onDelete }: Inspec
 
       {widget.type === 'ci_pipelines' && (
         <>
+          <Field label="Titre (vide = aucun ; ex. le compte ou le projet suivi)">
+            <input value={p.name ?? ''} placeholder="GitLab pro" onInput={(e) => set({ name: e.currentTarget.value || undefined })} />
+          </Field>
           <Field label="Forge">
             <select value={p.provider ?? 'all'} onChange={(e) => set({ provider: e.currentTarget.value === 'all' ? undefined : e.currentTarget.value })}>
               <option value="all">GitHub et GitLab</option>
@@ -606,11 +609,11 @@ export function Inspector({ widget, page, entities, onChange, onDelete }: Inspec
           <Field label="Dépôt (vide = tous ; une partie du nom suffit)">
             <input value={p.repo ?? ''} placeholder="mon-projet" onInput={(e) => set({ repo: e.currentTarget.value || undefined })} />
           </Field>
-          <Field label="Pipelines affichés (vide = autant que la taille permet)">
+          <Field label="Pipelines affichés (vide = 10 ; ceux qui dépassent la tuile défilent)">
             <input
               type="number"
               min={1}
-              max={8}
+              max={10}
               value={p.count ?? ''}
               onInput={(e) => set({ count: Number(e.currentTarget.value) || undefined })}
             />

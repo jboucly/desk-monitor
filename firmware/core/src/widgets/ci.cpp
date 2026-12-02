@@ -4,12 +4,14 @@
 //   stage badges in the GitLab style (a spinning ring on running stages, a pulse on waiting ones);
 // - a tap on a row opens the pipeline's view (stages as columns with their jobs), a long press opens it in the
 //   browser: on the PC through the companion's "url" action, else as a QR code to scan.
+#include <algorithm>
 #include <cmath>
 #include <cstring>
 #include <ctime>
 #include <vector>
 
 #include "claude_common.h"
+#include "dm/ci.h"
 #include "dm/util.h"
 
 namespace dm::widgets {
@@ -20,8 +22,9 @@ using claude::make_column;
 using claude::make_row;
 using claude::pass_clicks;
 
+// Three rows fit in a two-row tile (148 px of content)
 constexpr int ROW_H = 46;
-constexpr int ROW_GAP = 6;
+constexpr int ROW_GAP = 4;
 // Badges drawn in a card strip; the rest shows as "+N"
 constexpr int MAX_BADGES = 9;
 
@@ -212,15 +215,30 @@ class CiCard : public Widget {
   CiCard(lv_obj_t *parent, const WidgetSpec &spec, WidgetContext &ctx) : ctx_(ctx), narrow_(spec.w < 2) {
     provider_ = json::str(spec.props, "provider", "all");
     repo_ = json::str(spec.props, "repo");
-    const int fit = (theme::span_height(spec.h) - 2 * theme::CARD_PAD + ROW_GAP) / (ROW_H + ROW_GAP);
-    rows_ = std::max(1, fit);
+    // Rows past the tile's height scroll vertically
     const int count = static_cast<int>(json::num(spec.props, "count", 0));
-    if (count > 0) rows_ = std::min(rows_, count);
+    rows_ = std::clamp(count > 0 ? count : static_cast<int>(CiSession::MAX_RUNS), 1, static_cast<int>(CiSession::MAX_RUNS));
     root = theme::make_card(parent);
     lv_obj_set_flex_flow(root, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_style_pad_row(root, ROW_GAP, 0);
-    lv_obj_remove_flag(root, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_remove_flag(root, LV_OBJ_FLAG_CLICKABLE);
+
+    // Optional title (which account or project the tile shows), fixed above the rows
+    title_ = json::str(spec.props, "name");
+    if (!title_.empty()) {
+      lv_obj_t *head = make_row(root, 6);
+      theme::make_icon(head, &dm_icons_18, provider_icon(), theme::text2());
+      lv_obj_t *label = theme::make_label(head, &dm_font_14, theme::text2(), title_.c_str());
+      lv_obj_set_width(label, 0);
+      lv_obj_set_flex_grow(label, 1);
+      theme::single_line(label);
+    }
+    list_ = make_column(root, ROW_GAP);
+    lv_obj_set_height(list_, 0);
+    lv_obj_set_flex_grow(list_, 1);
+    lv_obj_add_flag(list_, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_scroll_dir(list_, LV_DIR_VER);
+    lv_obj_set_scrollbar_mode(list_, LV_SCROLLBAR_MODE_ACTIVE);
     ctx.bus.subscribe("ci", [this](const cJSON *v) { render(v); });
     if (!ctx.bus.get("ci")) render(nullptr);
   }
@@ -234,6 +252,10 @@ class CiCard : public Widget {
     lv_obj_t *label;
     std::string key;
   };
+
+  const char *provider_icon() const {
+    return provider_ == "github" ? "github" : provider_ == "gitlab" ? "gitlab" : "source-branch";
+  }
 
   bool wanted(const cJSON *run) const {
     if (provider_ != "all" && provider_ != json::str(run, "provider")) return false;
@@ -262,7 +284,9 @@ class CiCard : public Widget {
     signature_ = sig;
     timers_.clear();
     keys_.clear();
-    lv_obj_clean(root);
+    // A rebuild keeps the list where it was scrolled to
+    const int32_t scrolled = lv_obj_get_scroll_y(list_);
+    lv_obj_clean(list_);
 
     const char *state = json::str(ci, "state", "off");
     std::vector<const cJSON *> runs;
@@ -273,21 +297,25 @@ class CiCard : public Widget {
                             : !strcmp(state, "error")   ? json::str(ci, "error", "Erreur")
                             : !strcmp(state, "connecting") ? "Connexion…"
                                                            : "Aucun pipeline récent";
-      lv_obj_t *head = make_row(root, 8);
-      theme::make_icon(head, &dm_icons_24, "source-branch", theme::text2());
-      theme::make_label(head, &dm_font_16, theme::text(), "Pipelines");
-      lv_obj_t *label = theme::make_label(root, &dm_font_14, !strcmp(state, "error") ? theme::crit() : theme::text3(), message);
+      if (title_.empty()) {
+        lv_obj_t *head = make_row(list_, 8);
+        theme::make_icon(head, &dm_icons_24, provider_icon(), theme::text2());
+        theme::make_label(head, &dm_font_16, theme::text(), "Pipelines");
+      }
+      lv_obj_t *label = theme::make_label(list_, &dm_font_14, !strcmp(state, "error") ? theme::crit() : theme::text3(), message);
       lv_obj_set_width(label, lv_pct(100));
       lv_label_set_long_mode(label, LV_LABEL_LONG_DOT);
       lv_obj_set_flex_grow(label, 1);
       return;
     }
     for (const cJSON *r : runs) build_row(r);
+    lv_obj_update_layout(list_);
+    lv_obj_scroll_to_y(list_, std::min(scrolled, lv_obj_get_scroll_y(list_) + lv_obj_get_scroll_bottom(list_)), LV_ANIM_OFF);
   }
 
   void build_row(const cJSON *run) {
     const char *status = json::str(run, "status");
-    lv_obj_t *row = make_column(root, 4);
+    lv_obj_t *row = make_column(list_, 4);
     lv_obj_set_height(row, ROW_H);
 
     lv_obj_t *top = make_row(row, 6);
@@ -346,7 +374,8 @@ class CiCard : public Widget {
   WidgetContext &ctx_;
   bool narrow_;
   int rows_ = 1;
-  std::string provider_, repo_, signature_ = "\x01";
+  std::string provider_, repo_, title_, signature_ = "\x01";
+  lv_obj_t *list_ = nullptr;  // the rows, scrolled vertically
   std::vector<std::string> keys_;
   std::vector<Timer> timers_;
 };
