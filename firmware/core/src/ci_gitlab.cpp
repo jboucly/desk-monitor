@@ -63,7 +63,7 @@ class GitLab : public CiProvider {
   bool user(std::string &login, std::string &error) override {
     json::Ptr tree;
     bool changed;
-    if (!get("/api/v4/user", tree, changed, error)) return false;
+    if (!get("/api/v4/user", tree, changed, error, false)) return false;
     login = json::str(tree.get(), "username");
     if (login.empty()) error = "réponse inattendue de GitLab";
     return !login.empty();
@@ -74,7 +74,8 @@ class GitLab : public CiProvider {
     bool changed;
     const std::string path = "/api/v4/projects?membership=true&simple=true&archived=false&order_by=last_activity_at&per_page=" +
                              std::to_string(DISCOVER_COUNT);
-    if (!get(path, tree, changed, error)) return false;
+    // No ETag: a 304 has no body, and the list is rebuilt from it every time
+    if (!get(path, tree, changed, error, false)) return false;
     const cJSON *item = nullptr;
     cJSON_ArrayForEach(item, tree.get()) {
       const double id = json::num(item, "id", -1);
@@ -87,7 +88,7 @@ class GitLab : public CiProvider {
   bool resolve(const std::string &path, CiRepoRef &out, std::string &error) override {
     json::Ptr tree;
     bool changed;
-    if (!get("/api/v4/projects/" + encode(path), tree, changed, error)) {
+    if (!get("/api/v4/projects/" + encode(path), tree, changed, error, false)) {
       error = "projet GitLab " + path + " : " + error;
       return false;
     }

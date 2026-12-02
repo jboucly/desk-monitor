@@ -60,7 +60,7 @@ class GitHub : public CiProvider {
   bool user(std::string &login, std::string &error) override {
     json::Ptr tree;
     bool changed;
-    if (!get("/user", tree, changed, error)) return false;
+    if (!get("/user", tree, changed, error, false)) return false;
     login = json::str(tree.get(), "login");
     if (login.empty()) error = "réponse inattendue de GitHub";
     return !login.empty();
@@ -69,7 +69,8 @@ class GitHub : public CiProvider {
   bool discover(std::vector<CiRepoRef> &out, std::string &error) override {
     json::Ptr tree;
     bool changed;
-    if (!get("/user/repos?sort=pushed&per_page=" + std::to_string(DISCOVER_COUNT), tree, changed, error)) return false;
+    // No ETag: a 304 has no body, and the list is rebuilt from it every time
+    if (!get("/user/repos?sort=pushed&per_page=" + std::to_string(DISCOVER_COUNT), tree, changed, error, false)) return false;
     const double now = static_cast<double>(time(nullptr));
     const cJSON *repo = nullptr;
     cJSON_ArrayForEach(repo, tree.get()) {
@@ -115,6 +116,8 @@ class GitHub : public CiProvider {
       run.sha = json::str(item, "head_sha");
       run.created = iso(item, "created_at");
       run.started = iso(item, "run_started_at");
+      // A re-run keeps the run's id and created_at: date it from its last attempt so that it comes back on top
+      if (json::num(item, "run_attempt", 1) > 1 && !std::isnan(run.started)) run.created = run.started;
       if (!ci_active(run.status)) run.finished = iso(item, "updated_at");
       out.push_back(std::move(run));
     }

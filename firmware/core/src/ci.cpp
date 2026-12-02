@@ -382,6 +382,8 @@ void CiSession::merge_runs(CiVector<CiRun> runs) {
     CiRun &known = it->second;
     known.status = run.status;
     known.ref = run.ref;
+    // A re-run moves its date (GitHub)
+    if (!std::isnan(run.created)) known.created = run.created;
     if (!run.title.empty()) known.title = run.title;
     if (!std::isnan(run.started)) known.started = run.started;
     if (!std::isnan(run.finished)) known.finished = run.finished;
