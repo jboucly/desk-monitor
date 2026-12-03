@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-Desk Monitor v2: a 480×480 touch screen (Guition ESP32-S3-4848S040, ST7701S RGB panel, GT911 touch, 16 MB flash, 8 MB PSRAM) that acts as an extension of the PC. It works standalone over Wi-Fi (Home Assistant, Open-Meteo weather, clock). A PC companion (Rust + Tauri, `companion/`) connects over the local network (WebSocket) and adds metrics, shortcuts and the system's now playing. Pages come from a JSON layout edited in a web editor that the screen serves itself. UI text is in French; code and comments are in English.
+Desk Monitor v2: a 480×480 touch screen (Guition ESP32-S3-4848S040, ST7701S RGB panel, GT911 touch, 16 MB flash, 8 MB PSRAM) that acts as an extension of the PC. It works standalone over Wi-Fi (Home Assistant, Open-Meteo weather, clock). A PC companion (Rust + Tauri, `companion/`) connects over the local network (WebSocket) and adds metrics, shortcuts and the system's now playing. Pages come from a JSON layout edited in a web editor that the screen serves itself. UI text is in French and English, chosen at runtime (`display.language`, see "Languages"); code and comments are in English.
 
 Phase status: phases 1 (firmware, simulator, web editor), 2 (PC link + companion), 3 (now playing + covers, HA fallback), 4 (Claude Code sessions, approvals from the screen, tokens, plan limits) and 5 (Home Assistant tiles: display rules, templates, thermostat, covers, sliders, selects, entity lists, history, alarm/lock keypad, tap/hold actions, `visible_if`) are done. Phase 6 (3D printers) is in progress: catalog, `PrinterSession`, the Creality stock firmware driver, the `printer` tile and its view; every command works on a real CR-10 SE (a stop during the bed calibration applies when it ends) (see `protocol/README.md`, "3D printer"). Phase 7 (CI pipelines: GitHub Actions and GitLab CI, `CiSession`, the `ci_pipelines` tile and its view) runs on the device with a real GitLab account (~16 KB of internal RAM left while polling); GitHub was only checked in the simulator against `sim::MockForge` (see `protocol/README.md`, "CI pipelines"). Phase 5 was only checked in the simulator against `sim::MockHome`, not against a real Home Assistant. Everything companion-side was tested on macOS only: the Windows code is not even compile-checked, and Windows now playing (GlobalSystemMediaTransportControls) is not written yet. The PC link replaced the BLE plan: BLE needed internal RAM the ESP32 does not have. See `protocol/README.md`.
 
@@ -30,6 +30,8 @@ npm run dev                                       # proxies /api to the simulato
 
 # Fonts and icon tables (after editing protocol/icons.json)
 node firmware/tools/gen_assets.mjs
+# Screen texts (after editing protocol/i18n/screen.json)
+node firmware/tools/gen_i18n.mjs
 # 3D printer catalog tables (after editing protocol/printers.json)
 node firmware/tools/gen_printers.mjs
 
@@ -71,7 +73,7 @@ Anything that is not hardware or transport goes in `core/`: HA protocol logic, w
 
 **Layout → UI.**
 
-- `Layout::parse` validates the JSON (4×4 grid, no overlap, required props) and returns French error messages.
+- `Layout::parse` validates the JSON (4×4 grid, no overlap, required props) and returns error messages in the current language.
 - `App` builds one `lv_tileview` tile per page, with a grid layout, and asks `find_widget_factory(type)` (`core/src/widgets/registry.cpp`) for each widget.
 - Pages are reached by swiping or through the page dock (`App::add_dock_button`): a floating pill in the `FOOTER_H` band, one button per page with the page's `icon` (else the first letter of its title). It stays a child of the screen, so popups (top layer) cover it.
 - A type without a factory (layout from a newer editor) renders a "Non pris en charge" placeholder.
@@ -141,6 +143,14 @@ Anything that is not hardware or transport goes in `core/`: HA protocol logic, w
 **Companion (`companion/`).** Tauri 2 menu bar app, static UI in `companion/ui/` (no bundler, `window.__TAURI__`). `link.rs` runs the reconnect loop and the protocol, `metrics.rs` samples with sysinfo (GPU: `ioreg` IOAccelerator on macOS, NVML on Windows), `actions.rs` runs `keys` (enigo, on the main thread; macOS needs Accessibility; digits use physical key codes so AZERTY works), `launch` and `url`. Its config (address, token, last working IP) is `config.json` in the app config folder. Names are resolved IPv4-only (`dns-lookup`): an any-family lookup of `desk-monitor.local` waits seconds for an IPv6 answer that never comes. The window is a menu bar overlay (`overlay.rs`): left click on the tray icon toggles it under the icon, right click keeps the menu, and it hides when it loses the focus. On macOS it is turned into a non-activating `NSPanel` (class swap, like the tauri-nspanel plugin): a regular window must activate the app to take the keyboard, and macOS then leaves the Space of a full screen app. So never call `set_focus()` on it, and avoid native dialogs such as `confirm()`, which blur the overlay and hide it. "Ouvrir l'éditeur" opens the screen's web editor in a regular window (`editor.rs`, at the IP the link answered on; the simulator's HTTP port is the link port - 1), and the app shows in the Dock and Cmd+Tab while it is open. wry does not implement `alert`/`confirm`/`prompt` on macOS (they return false/null silently): the web editor uses its own `ask`/`askText` (`web/src/components/Dialog.tsx`), never the native ones. The bundle is ad-hoc signed with a stable identifier (`signingIdentity: "-"`) so that macOS keeps the Local Network and Accessibility permissions across rebuilds.
 
 **Web editor (`web/`).** It talks to the REST API (`core/src/api.cpp`). It is built into one HTML file and gzipped. At every firmware build, `main/select_web.cmake` copies `web/dist/index.html.gz` (or `main/www_fallback.html` when it is missing) to `web.bin`, which gets embedded. The server sends `Content-Encoding: gzip` when the bundle starts with the gzip magic bytes. Icon SVGs come from `web/src/generated/icons.ts`, which is generated too.
+
+**Languages.** One language for the whole system (French or English), stored on the screen as `display.language`; the editor and the companion follow it and can change it.
+
+- Screen texts: `protocol/i18n/screen.json` (`{"area.key": {"fr": "…", "en": "…"}}`), then `node firmware/tools/gen_i18n.mjs`, which generates `core/include/dm/strings.h` (`enum class Str`) and `core/src/generated/strings.inc` (`const` tables in flash, no RAM). It fails on a missing language or when the printf conversions differ. Use `dm::tr(Str::…)` / `dm::trf(Str::…, …)` (`dm/i18n.h`); dates, numbers and "il y a"/"ago" go through the `util.h` helpers (`format_long_date`, `format_number`, `format_percent`, `format_ago`…). The clock stays 24 h (`dm_font_72` has no AM/PM).
+- A language change (`Change::LANGUAGE`) calls `App::relocalize()` (the current layout is queued again and rebuilt on the LVGL thread) and `PcSession::language_changed()` (sends `language` to the companion). Build default: `DM_DEFAULT_LANGUAGE` (CMake cache variable, `fr`).
+- Web editor: `web/src/i18n/fr.ts` is the reference, `en.ts` is typed from it (`tsc` fails on a missing key). `t(key, vars)` for text, `tx(key, parts)` for JSX placeholders. Static tables (`catalog.ts`…) hold `TextKey`s and call `t()` at render time.
+- Companion: Rust messages use `tr!("fr", "en")` (`src-tauri/src/i18n.rs`), the window uses `ui/i18n.js` (`data-i18n*` attributes). The language comes from the screen (`welcome`, `language`), saved in `config.json`, else the OS locale.
+- User content (layout page titles, entity names) is never translated.
 
 ## Gotchas
 
