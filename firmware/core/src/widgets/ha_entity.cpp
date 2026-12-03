@@ -65,8 +65,8 @@ class EntityTile : public Widget {
    * @description Text of the top-right state line.
    */
   virtual std::string state_text(const cJSON *state) {
-    if (is_unavailable(state)) return state ? "Indisponible" : "…";
-    return is_active(state) ? "Allumé" : "Éteint";
+    if (is_unavailable(state)) return state ? tr(Str::state_unavailable) : "…";
+    return is_active(state) ? tr(Str::state_on) : tr(Str::state_off);
   }
 
   /**
@@ -159,8 +159,8 @@ class LightTile : public EntityTile {
   std::string state_text(const cJSON *state) override {
     if (is_unavailable(state) || !is_active(state)) return EntityTile::state_text(state);
     const double brightness = json::num(json::get(state, "a"), "brightness", -1);
-    if (brightness < 0) return "Allumé";
-    return std::to_string(static_cast<int>(std::lround(brightness * 100.0 / 255.0))) + " %";
+    if (brightness < 0) return tr(Str::state_on);
+    return util::format_percent(std::lround(brightness * 100.0 / 255.0), 0);
   }
 
   lv_color_t active_color(const cJSON *state) override { return light_color(state); }
@@ -319,10 +319,7 @@ class SensorTile : public Widget {
     const double changed = json::num(state, "lc", 0), now = static_cast<double>(time(nullptr));
     if (changed <= 0 || now < 1.6e9) return lv_label_set_text(age_, "");
     const long seconds = static_cast<long>(std::max(0.0, now - changed));
-    if (seconds < 60) lv_label_set_text(age_, "à l'instant");
-    else if (seconds < 3600) lv_label_set_text_fmt(age_, "il y a %ld min", seconds / 60);
-    else if (seconds < 86400) lv_label_set_text_fmt(age_, "il y a %ld h", seconds / 3600);
-    else lv_label_set_text_fmt(age_, "il y a %ld j", seconds / 86400);
+    lv_label_set_text(age_, util::format_ago(static_cast<double>(seconds), true).c_str());
   }
 
   WidgetContext &ctx_;

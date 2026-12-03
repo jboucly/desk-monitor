@@ -1,9 +1,11 @@
 // GitHub Actions provider: REST API v3 (api.github.com), workflow runs and their jobs.
+
 #include <algorithm>
 #include <cstring>
 #include <ctime>
 
 #include "ci_provider.h"
+#include "dm/i18n.h"
 #include "dm/util.h"
 
 namespace dm {
@@ -59,7 +61,7 @@ class GitHub : public CiProvider {
     if (!get("/user", tree, changed, error, false)) return false;
     login = json::str(tree.get(), "login");
     login_ = login;
-    if (login.empty()) error = "réponse inattendue de GitHub";
+    if (login.empty()) error = tr(Str::ci_err_github_answer);
     return !login.empty();
   }
 
@@ -87,7 +89,7 @@ class GitHub : public CiProvider {
 
   bool resolve(const std::string &path, CiRepoRef &out, std::string &error) override {
     if (path.find('/') == std::string::npos) {
-      error = "dépôt GitHub invalide : " + path + " (propriétaire/nom)";
+      error = trf(Str::ci_err_github_repo, path.c_str());
       return false;
     }
     out = {path, path};

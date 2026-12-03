@@ -1,5 +1,6 @@
 #include "dm/api.h"
 
+#include "dm/i18n.h"
 #include "dm/json.h"
 
 namespace dm {
@@ -17,7 +18,7 @@ HttpResponse Api::handle(const std::string &method, const std::string &path, con
   const bool write = method != "GET";
   if (write) {
     const std::string expected = settings_.get().pin;
-    if (!expected.empty() && pin != expected) return error(401, "PIN incorrect");
+    if (!expected.empty() && pin != expected) return error(401, tr(Str::api_err_pin));
   }
 
   if (path == "/api/layout") {
@@ -46,7 +47,7 @@ HttpResponse Api::handle(const std::string &method, const std::string &path, con
 
   // Checks a token typed in the editor, or the stored one when the field is left empty
   if (path == "/api/ci/test" && method == "POST") {
-    if (!ci_test) return error(503, "CI non disponible");
+    if (!ci_test) return error(503, tr(Str::ci_unavailable));
     auto request = json::parse(body);
     const std::string provider = json::str(request.get(), "provider", "github");
     const SettingsData s = settings_.get();
@@ -65,16 +66,16 @@ HttpResponse Api::handle(const std::string &method, const std::string &path, con
 
   if (path == "/api/ha/entities" && method == "GET") {
     std::string list = ha_entities ? ha_entities() : "";
-    if (list.empty()) return error(503, "Home Assistant non connecté");
+    if (list.empty()) return error(503, tr(Str::ha_not_connected));
     return {200, list};
   }
 
   if (path == "/api/ha/template" && method == "POST") {
     auto request = json::parse(body);
     const char *tpl = json::str(request.get(), "template");
-    if (!*tpl) return error(400, "template manquant");
+    if (!*tpl) return error(400, tr(Str::api_err_template_missing));
     std::string out;
-    if (!ha_render) return error(503, "Home Assistant non connecté");
+    if (!ha_render) return error(503, tr(Str::ha_not_connected));
     const bool ok = ha_render(tpl, out);
     cJSON *answer = cJSON_CreateObject();
     cJSON_AddStringToObject(answer, ok ? "result" : "error", out.c_str());
@@ -83,7 +84,7 @@ HttpResponse Api::handle(const std::string &method, const std::string &path, con
     return response;
   }
 
-  return error(404, "route inconnue");
+  return error(404, tr(Str::api_err_route));
 }
 
 }  // namespace dm

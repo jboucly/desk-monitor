@@ -7,6 +7,8 @@
 #include <ctime>
 #include <vector>
 
+#include "dm/i18n.h"
+
 namespace dm {
 
 std::string HaSession::websocket_url(std::string base) {
@@ -54,7 +56,7 @@ void HaSession::on_close() {
   }
   for (auto &[id, callback] : failed)
     if (callback) callback(nullptr);
-  for (auto &[id, callback] : renders) callback(false, "Home Assistant déconnecté");
+  for (auto &[id, callback] : renders) callback(false, tr(Str::ha_disconnected));
   post_status("connecting");
 }
 
@@ -109,15 +111,14 @@ void HaSession::on_message(const std::string &text) {
       if (call != calls_.end() && !json::boolean(root.get(), "success")) {
         // A refused service call (wrong code, unknown service…) would otherwise fail silently
         cJSON *toast = cJSON_CreateObject();
-        const std::string text = "Home Assistant : " +
-                                 std::string(json::str(json::get(root.get(), "error"), "message", call->second.c_str()));
+        const std::string text = trf(Str::common_labeled, "Home Assistant", json::str(json::get(root.get(), "error"), "message", call->second.c_str()));
         cJSON_AddStringToObject(toast, "text", text.c_str());
         bus_.post("sys/toast", toast);
       }
       if (call != calls_.end()) calls_.erase(call);
       // A template HA cannot parse fails at once, with the reason in error.message
       if (!json::boolean(root.get(), "success")) {
-        const char *message = json::str(json::get(root.get(), "error"), "message", "erreur inconnue");
+        const char *message = json::str(json::get(root.get(), "error"), "message", tr(Str::ha_err_unknown));
         if (auto sub = template_subs_.find(id); sub != template_subs_.end()) {
           cJSON *event = cJSON_CreateObject();
           cJSON_AddStringToObject(event, "error", message);
@@ -176,7 +177,7 @@ void HaSession::render_template(const std::string &tpl, std::function<void(bool 
   {
     std::lock_guard<std::mutex> lock(mutex_);
     if (!authenticated_) {
-      callback(false, "Home Assistant non connecté");
+      callback(false, tr(Str::ha_not_connected));
       return;
     }
     cJSON *msg = cJSON_CreateObject();

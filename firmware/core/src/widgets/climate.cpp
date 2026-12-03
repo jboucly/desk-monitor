@@ -73,32 +73,33 @@ std::string degrees(double value, int decimals) {
 enum class Option { Mode, Preset, Fan };
 
 /**
- * @description French label of an HVAC mode, operation mode, preset or fan mode. Unknown values are
+ * @description Label of an HVAC mode, operation mode, preset or fan mode. Unknown values are
  * shown as sent by HA, with spaces and a capital letter ("high_demand" → "High demand").
  */
 std::string option_label(Option kind, const std::string &value) {
   static const struct {
     Option kind;
-    const char *value, *label;
+    const char *value;
+    Str label;
   } LABELS[] = {
-      {Option::Mode, "off", "Arrêt"},           {Option::Mode, "heat", "Chauffage"},
-      {Option::Mode, "cool", "Clim"},           {Option::Mode, "heat_cool", "Chaud/froid"},
-      {Option::Mode, "auto", "Auto"},           {Option::Mode, "dry", "Séchage"},
-      {Option::Mode, "fan_only", "Ventilation"}, {Option::Mode, "eco", "Éco"},
-      {Option::Mode, "electric", "Électrique"}, {Option::Mode, "performance", "Performance"},
-      {Option::Mode, "heat_pump", "Pompe à chaleur"}, {Option::Mode, "gas", "Gaz"},
-      {Option::Mode, "high_demand", "Forte demande"}, {Option::Preset, "none", "Aucun"},
-      {Option::Preset, "eco", "Éco"},           {Option::Preset, "comfort", "Confort"},
-      {Option::Preset, "away", "Absent"},       {Option::Preset, "home", "Maison"},
-      {Option::Preset, "sleep", "Nuit"},        {Option::Preset, "boost", "Boost"},
-      {Option::Preset, "activity", "Activité"}, {Option::Fan, "auto", "Auto"},
-      {Option::Fan, "low", "Faible"},           {Option::Fan, "medium", "Moyen"},
-      {Option::Fan, "middle", "Moyen"},         {Option::Fan, "high", "Fort"},
-      {Option::Fan, "on", "Marche"},            {Option::Fan, "off", "Arrêt"},
-      {Option::Fan, "quiet", "Silence"},
+      {Option::Mode, "off", Str::climate_mode_off},           {Option::Mode, "heat", Str::climate_mode_heat},
+      {Option::Mode, "cool", Str::climate_mode_cool},           {Option::Mode, "heat_cool", Str::climate_mode_heat_cool},
+      {Option::Mode, "auto", Str::climate_mode_auto},           {Option::Mode, "dry", Str::climate_mode_dry},
+      {Option::Mode, "fan_only", Str::climate_mode_fan_only}, {Option::Mode, "eco", Str::climate_mode_eco},
+      {Option::Mode, "electric", Str::climate_mode_electric}, {Option::Mode, "performance", Str::climate_mode_performance},
+      {Option::Mode, "heat_pump", Str::climate_mode_heat_pump}, {Option::Mode, "gas", Str::climate_mode_gas},
+      {Option::Mode, "high_demand", Str::climate_mode_high_demand}, {Option::Preset, "none", Str::climate_preset_none},
+      {Option::Preset, "eco", Str::climate_preset_eco},           {Option::Preset, "comfort", Str::climate_preset_comfort},
+      {Option::Preset, "away", Str::climate_preset_away},       {Option::Preset, "home", Str::climate_preset_home},
+      {Option::Preset, "sleep", Str::climate_preset_sleep},        {Option::Preset, "boost", Str::climate_preset_boost},
+      {Option::Preset, "activity", Str::climate_preset_activity}, {Option::Fan, "auto", Str::climate_fan_auto},
+      {Option::Fan, "low", Str::climate_fan_low},           {Option::Fan, "medium", Str::climate_fan_medium},
+      {Option::Fan, "middle", Str::climate_fan_middle},         {Option::Fan, "high", Str::climate_fan_high},
+      {Option::Fan, "on", Str::climate_fan_on},            {Option::Fan, "off", Str::climate_fan_off},
+      {Option::Fan, "quiet", Str::climate_fan_quiet},
   };
   for (const auto &entry : LABELS)
-    if (entry.kind == kind && value == entry.value) return entry.label;
+    if (entry.kind == kind && value == entry.value) return tr(entry.label);
   std::string out = value;
   for (char &c : out)
     if (c == '_') c = ' ';
@@ -132,14 +133,14 @@ struct Look {
 };
 
 Look look_of(const Climate &c, const char *base_icon) {
-  if (c.mode == "off") return {base_icon, theme::text3(), "Arrêt", false};
+  if (c.mode == "off") return {base_icon, theme::text3(), tr(Str::climate_mode_off), false};
   const std::string &a = c.action;
-  if (a == "heating" || a == "preheating") return {"fire", lv_color_hex(HEAT_COLOR), "Chauffe", true};
-  if (a == "cooling") return {"snowflake", lv_color_hex(COOL_COLOR), "Refroidit", true};
-  if (a == "drying") return {"water-percent", lv_color_hex(DRY_COLOR), "Déshumidifie", true};
-  if (a == "fan") return {"fan", lv_color_hex(DRY_COLOR), "Ventile", true};
-  if (a == "idle") return {base_icon, theme::accent(), "En attente", false};
-  if (a == "off") return {base_icon, theme::text3(), "Arrêt", false};
+  if (a == "heating" || a == "preheating") return {"fire", lv_color_hex(HEAT_COLOR), tr(Str::climate_heating), true};
+  if (a == "cooling") return {"snowflake", lv_color_hex(COOL_COLOR), tr(Str::climate_cooling), true};
+  if (a == "drying") return {"water-percent", lv_color_hex(DRY_COLOR), tr(Str::climate_drying), true};
+  if (a == "fan") return {"fan", lv_color_hex(DRY_COLOR), tr(Str::climate_fan), true};
+  if (a == "idle") return {base_icon, theme::accent(), tr(Str::climate_idle), false};
+  if (a == "off") return {base_icon, theme::text3(), tr(Str::climate_mode_off), false};
   // No hvac_action (many thermostats, every water heater): the mode tells it
   const lv_color_t color = c.mode == "cool" ? lv_color_hex(COOL_COLOR) : lv_color_hex(HEAT_COLOR);
   return {base_icon, color, option_label(Option::Mode, c.mode), c.water};
@@ -364,7 +365,7 @@ class ClimatePopup {
     lv_obj_set_flex_align(r, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_set_style_pad_column(r, 8, 0);
     for (int i = 0; i < 2; i++) {
-      range_tabs_[i] = make_chip(r, i == 0 ? "Minimum" : "Maximum", i == 0 ? "fire" : "snowflake", 34);
+      range_tabs_[i] = make_chip(r, i == 0 ? tr(Str::climate_minimum) : tr(Str::climate_maximum), i == 0 ? "fire" : "snowflake", 34);
       lv_obj_add_event_cb(
           range_tabs_[i],
           [](lv_event_t *e) {
@@ -422,10 +423,10 @@ class ClimatePopup {
     lv_obj_set_style_bg_opa(bubble_, look.active ? 235 : 40, 0);
     lv_obj_set_style_bg_color(bubble_, look.active ? look.color : lv_color_white(), 0);
     lv_obj_set_style_text_color(icon_, look.active ? lv_color_mix(look.color, lv_color_black(), 140) : look.color, 0);
-    lv_label_set_text(status_, is_unavailable(state) ? "Indisponible" : look.text.c_str());
+    lv_label_set_text(status_, is_unavailable(state) ? tr(Str::state_unavailable) : look.text.c_str());
 
     const int dec = c.decimals();
-    lv_label_set_text(current_, std::isnan(c.current) ? "" : ("Actuel " + degrees(c.current, dec)).c_str());
+    lv_label_set_text(current_, std::isnan(c.current) ? "" : trf(Str::climate_current, degrees(c.current, dec).c_str()).c_str());
     lv_obj_set_style_arc_color(arc_, on ? look.color : theme::text3(), LV_PART_INDICATOR);
     if (!dragging_) {
       const double value = edited_value(c);
@@ -634,7 +635,7 @@ class ClimateTile : public Widget {
     if (rule && rule->has_color) look.color = lv_color_hex(rule->color);
     if (rule && rule->active >= 0) look.active = rule->active == 1;
     if (rule && !rule->text.empty()) look.text = Rules::format(rule->text, state, name);
-    if (unavailable) look = {base_icon(), theme::text3(), state ? "Indisponible" : "…", false};
+    if (unavailable) look = {base_icon(), theme::text3(), state ? tr(Str::state_unavailable) : "…", false};
 
     lv_label_set_text(name_, name.c_str());
     lv_label_set_text(icon_, theme::icon(look.icon));
@@ -645,7 +646,7 @@ class ClimateTile : public Widget {
       if (c.range()) {
         lv_label_set_text(target_, (util::format_number(c.low, dec) + "–" + degrees(c.high, dec)).c_str());
       } else if (std::isnan(c.target) || c.mode == "off") {
-        // Off: the status line already says "Arrêt"
+        // Off: the status line already says so
         lv_label_set_text(target_, "");
       } else {
         lv_label_set_text(target_, degrees(sender_.shown(TargetSender::Target, c.target), dec).c_str());
@@ -709,7 +710,7 @@ class ClimateTile : public Widget {
 }  // namespace
 
 void open_climate_popup(WidgetContext &ctx, const std::string &entity_id, const std::string &name, const char *icon) {
-  if (!ctx.services.ha_call) return ctx.app.toast("Home Assistant non configuré");
+  if (!ctx.services.ha_call) return ctx.app.toast(tr(Str::ha_not_configured));
   new ClimatePopup(ctx, entity_id, name, icon);  // owned by its sheet, deleted on close
 }
 

@@ -44,7 +44,7 @@ class Clock : public Widget {
     if (show_seconds_) lv_label_set_text_fmt(time_, "%02d:%02d:%02d", t.tm_hour, t.tm_min, t.tm_sec);
     else lv_label_set_text_fmt(time_, "%02d:%02d", t.tm_hour, t.tm_min);
     if (show_date_) {
-      lv_label_set_text_fmt(date_, "%s %d %s", util::day_name(t.tm_wday, false), t.tm_mday, util::month_name(t.tm_mon));
+      lv_label_set_text(date_, util::format_long_date(t).c_str());
     }
   }
 

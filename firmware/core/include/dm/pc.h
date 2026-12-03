@@ -61,6 +61,12 @@ class PcSession {
   void forget();
 
   /**
+   * @description Tells the companion that the screen language changed ({"type": "language"}),
+   * so that its window and the texts it sends follow it.
+   */
+  void language_changed();
+
+  /**
    * @description Sends a shortcut action to the paired PC.
    * @returns False when no paired PC is connected.
    */

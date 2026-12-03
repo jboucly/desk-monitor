@@ -2,6 +2,7 @@
 
 #include <memory>
 
+#include "dm/i18n.h"
 #include "esp_crt_bundle.h"
 #include "esp_http_client.h"
 #include "esp_log.h"
@@ -109,7 +110,7 @@ std::string ha_client_entities() {
 
 bool ha_client_render(const std::string &tpl, std::string &out) {
   if (!g_session) {
-    out = "Home Assistant non connecté";
+    out = tr(Str::ha_not_connected);
     return false;
   }
   // The callback may run after a timeout: it owns its copy of the shared state
@@ -126,7 +127,7 @@ bool ha_client_render(const std::string &tpl, std::string &out) {
     xSemaphoreGive(pending->done);
   });
   if (xSemaphoreTake(pending->done, pdMS_TO_TICKS(8000)) != pdTRUE) {
-    out = "pas de réponse de Home Assistant";
+    out = tr(Str::ha_err_no_answer);
     return false;
   }
   out = pending->text;

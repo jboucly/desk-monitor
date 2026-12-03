@@ -1,10 +1,12 @@
 // GitLab CI provider: REST API v4 of gitlab.com or a self-hosted instance, pipelines and their jobs.
+
 #include <algorithm>
 #include <cctype>
 #include <cstring>
 #include <ctime>
 
 #include "ci_provider.h"
+#include "dm/i18n.h"
 #include "dm/util.h"
 
 namespace dm {
@@ -64,7 +66,7 @@ class GitLab : public CiProvider {
     bool changed;
     if (!get("/api/v4/user", tree, changed, error, false)) return false;
     login = json::str(tree.get(), "username");
-    if (login.empty()) error = "réponse inattendue de GitLab";
+    if (login.empty()) error = tr(Str::ci_err_gitlab_answer);
     return !login.empty();
   }
 
@@ -120,7 +122,7 @@ class GitLab : public CiProvider {
     json::Ptr tree;
     bool changed;
     if (!get("/api/v4/projects/" + encode(path), tree, changed, error, false)) {
-      error = "projet GitLab " + path + " : " + error;
+      error = trf(Str::ci_err_gitlab_project, path.c_str(), error.c_str());
       return false;
     }
     out = {std::to_string(static_cast<long long>(json::num(tree.get(), "id"))), json::str(tree.get(), "path_with_namespace")};

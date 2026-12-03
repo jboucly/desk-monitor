@@ -3,30 +3,32 @@
 #include <cmath>
 #include <cstdio>
 
+#include "dm/i18n.h"
+
 namespace dm::util {
 
 const char *weather_text(int code) {
   switch (code) {
-    case 0: return "Ensoleillé";
-    case 1: return "Plutôt dégagé";
-    case 2: return "Partiellement nuageux";
-    case 3: return "Couvert";
-    case 45: case 48: return "Brouillard";
-    case 51: case 53: case 55: return "Bruine";
-    case 56: case 57: return "Bruine verglaçante";
-    case 61: return "Pluie faible";
-    case 63: return "Pluie";
-    case 65: return "Forte pluie";
-    case 66: case 67: return "Pluie verglaçante";
-    case 71: return "Neige faible";
-    case 73: return "Neige";
-    case 75: return "Forte neige";
-    case 77: return "Grains de neige";
-    case 80: case 81: return "Averses";
-    case 82: return "Fortes averses";
-    case 85: case 86: return "Averses de neige";
-    case 95: return "Orage";
-    case 96: case 99: return "Orage et grêle";
+    case 0: return tr(Str::weather_clear);
+    case 1: return tr(Str::weather_mostly_clear);
+    case 2: return tr(Str::weather_partly_cloudy);
+    case 3: return tr(Str::weather_overcast);
+    case 45: case 48: return tr(Str::weather_fog);
+    case 51: case 53: case 55: return tr(Str::weather_drizzle);
+    case 56: case 57: return tr(Str::weather_freezing_drizzle);
+    case 61: return tr(Str::weather_light_rain);
+    case 63: return tr(Str::weather_rain);
+    case 65: return tr(Str::weather_heavy_rain);
+    case 66: case 67: return tr(Str::weather_freezing_rain);
+    case 71: return tr(Str::weather_light_snow);
+    case 73: return tr(Str::weather_snow);
+    case 75: return tr(Str::weather_heavy_snow);
+    case 77: return tr(Str::weather_snow_grains);
+    case 80: case 81: return tr(Str::weather_showers);
+    case 82: return tr(Str::weather_heavy_showers);
+    case 85: case 86: return tr(Str::weather_snow_showers);
+    case 95: return tr(Str::weather_thunderstorm);
+    case 96: case 99: return tr(Str::weather_thunderstorm_hail);
     default: return "—";
   }
 }
@@ -78,25 +80,48 @@ lv_color_t hs_to_rgb(float hue, float saturation) {
 }
 
 const char *day_name(int wday, bool short_form) {
-  static const char *const LONG[] = {"dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"};
-  static const char *const SHORT[] = {"dim.", "lun.", "mar.", "mer.", "jeu.", "ven.", "sam."};
+  // The 7 day keys follow each other in screen.json, Sunday first
   wday = ((wday % 7) + 7) % 7;
-  return short_form ? SHORT[wday] : LONG[wday];
+  const Str first = short_form ? Str::date_day_short_0 : Str::date_day_0;
+  return tr(static_cast<Str>(static_cast<uint16_t>(first) + wday));
 }
 
 const char *month_name(int month) {
-  static const char *const NAMES[] = {"janvier", "février", "mars",      "avril",   "mai",      "juin",
-                                      "juillet", "août",    "septembre", "octobre", "novembre", "décembre"};
-  return NAMES[((month % 12) + 12) % 12];
+  // The 12 month keys follow each other in screen.json, January first
+  month = ((month % 12) + 12) % 12;
+  return tr(static_cast<Str>(static_cast<uint16_t>(Str::date_month_0) + month));
+}
+
+std::string format_long_date(const struct tm &t) {
+  char buf[48];
+  if (i18n::language() == i18n::Lang::En)
+    snprintf(buf, sizeof buf, "%s, %s %d", day_name(t.tm_wday, false), month_name(t.tm_mon), t.tm_mday);
+  else snprintf(buf, sizeof buf, "%s %d %s", day_name(t.tm_wday, false), t.tm_mday, month_name(t.tm_mon));
+  return buf;
+}
+
+std::string format_day_month(const struct tm &t) {
+  char buf[24];
+  if (i18n::language() == i18n::Lang::En) snprintf(buf, sizeof buf, "%02d/%02d", t.tm_mon + 1, t.tm_mday);
+  else snprintf(buf, sizeof buf, "%02d/%02d", t.tm_mday, t.tm_mon + 1);
+  return buf;
 }
 
 std::string format_number(double value, int decimals) {
   if (std::isnan(value)) return "—";
   char buf[32];
   snprintf(buf, sizeof buf, "%.*f", decimals, value);
-  for (char *p = buf; *p; p++)
-    if (*p == '.') *p = ',';
+  // French decimal comma
+  if (i18n::language() == i18n::Lang::Fr)
+    for (char *p = buf; *p; p++)
+      if (*p == '.') *p = ',';
   return buf;
+}
+
+std::string format_percent(double value, int decimals) {
+  if (std::isnan(value)) return "—";
+  // French typography puts a space before "%"
+  return format_number(value, decimals) + (i18n::language() == i18n::Lang::Fr ? " %" : "%");
 }
 
 std::string format_duration(double seconds) {
@@ -173,11 +198,21 @@ std::string format_elapsed(double seconds) {
   if (std::isnan(seconds) || seconds < 0) return "—";
   const long total = static_cast<long>(seconds);
   const long days = total / 86400, hours = total % 86400 / 3600, minutes = total % 3600 / 60;
-  char buf[32];
-  if (days > 0) snprintf(buf, sizeof buf, "%ld j %ld h", days, hours);
-  else if (hours > 0) snprintf(buf, sizeof buf, "%ld h %02ld min", hours, minutes);
-  else snprintf(buf, sizeof buf, "%ld min", minutes);
-  return buf;
+  if (days > 0) return trf(Str::time_elapsed_days, days, hours);
+  if (hours > 0) return trf(Str::time_elapsed_hours, hours, minutes);
+  return trf(Str::time_elapsed_minutes, minutes);
 }
+
+std::string format_ago(double seconds, bool coarse) {
+  if (std::isnan(seconds) || seconds < 0) return "";
+  if (seconds < 60) return tr(Str::time_just_now);
+  if (!coarse) return trf(Str::time_ago, format_elapsed(seconds).c_str());
+  const long total = static_cast<long>(seconds);
+  if (total < 3600) return trf(Str::time_ago_minutes, total / 60);
+  if (total < 86400) return trf(Str::time_ago_hours, total / 3600);
+  return trf(Str::time_ago_days, total / 86400);
+}
+
+std::string format_in(double seconds) { return trf(Str::time_in, format_elapsed(seconds).c_str()); }
 
 }  // namespace dm::util

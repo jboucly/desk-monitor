@@ -48,7 +48,7 @@ bool default_ok(const std::string &entity, const cJSON *state) {
  */
 std::string state_label(const std::string &entity, const cJSON *state, int decimals) {
   if (!state) return "…";
-  if (is_unavailable(state)) return "Indisponible";
+  if (is_unavailable(state)) return tr(Str::state_unavailable);
   const char *s = json::str(state, "s");
   const cJSON *attrs = json::get(state, "a");
   char *end = nullptr;
@@ -60,21 +60,21 @@ std::string state_label(const std::string &entity, const cJSON *state, int decim
   const std::string device_class = json::str(attrs, "device_class");
   const bool on = !strcmp(s, "on");
   if (entity_domain(entity) == "binary_sensor") {
-    if (device_class == "connectivity") return on ? "Connecté" : "Déconnecté";
-    if (device_class == "door" || device_class == "window" || device_class == "opening") return on ? "Ouvert" : "Fermé";
+    if (device_class == "connectivity") return on ? tr(Str::state_connected) : tr(Str::state_disconnected);
+    if (device_class == "door" || device_class == "window" || device_class == "opening") return on ? tr(Str::state_open) : tr(Str::state_closed);
     if (device_class == "motion" || device_class == "occupancy" || device_class == "presence")
-      return on ? "Détecté" : "Rien";
-    if (device_class == "running") return on ? "En marche" : "Arrêté";
-    if (alarm_class(device_class)) return on ? "Alerte" : "OK";
+      return on ? tr(Str::state_detected) : tr(Str::state_clear);
+    if (device_class == "running") return on ? tr(Str::state_running) : tr(Str::state_stopped);
+    if (alarm_class(device_class)) return on ? tr(Str::state_alert) : "OK";
   }
-  if (on) return "Allumé";
-  if (!strcmp(s, "off")) return "Éteint";
-  if (!strcmp(s, "open")) return "Ouvert";
-  if (!strcmp(s, "closed")) return "Fermé";
-  if (!strcmp(s, "locked")) return "Verrouillé";
-  if (!strcmp(s, "unlocked")) return "Déverrouillé";
-  if (!strcmp(s, "home")) return "Présent";
-  if (!strcmp(s, "not_home")) return "Absent";
+  if (on) return tr(Str::state_on);
+  if (!strcmp(s, "off")) return tr(Str::state_off);
+  if (!strcmp(s, "open")) return tr(Str::state_open);
+  if (!strcmp(s, "closed")) return tr(Str::state_closed);
+  if (!strcmp(s, "locked")) return tr(Str::state_locked);
+  if (!strcmp(s, "unlocked")) return tr(Str::state_unlocked);
+  if (!strcmp(s, "home")) return tr(Str::state_home);
+  if (!strcmp(s, "not_home")) return tr(Str::state_away);
   return s;
 }
 
@@ -107,7 +107,7 @@ class ListTile : public Widget {
       lv_obj_t *head = make_box(root, LV_FLEX_FLOW_ROW);
       lv_obj_set_width(head, lv_pct(100));
       lv_obj_set_flex_align(head, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-      lv_obj_t *label = theme::make_label(head, &dm_font_14, theme::text2(), *title ? title : "Statut");
+      lv_obj_t *label = theme::make_label(head, &dm_font_14, theme::text2(), *title ? title : tr(Str::list_title));
       lv_obj_set_flex_grow(label, 1);
       theme::single_line(label);
       if (badges_) summary_ = theme::make_label(head, &dm_font_14, theme::text2());
@@ -243,10 +243,10 @@ class ListTile : public Widget {
     int problems = 0;
     for (const auto &item : items_) problems += !item->ok;
     if (problems == 0) {
-      lv_label_set_text(summary_, "Tout va bien");
+      lv_label_set_text(summary_, tr(Str::list_all_ok));
       lv_obj_set_style_text_color(summary_, theme::ok(), 0);
     } else {
-      lv_label_set_text_fmt(summary_, "%d en panne", problems);
+      lv_label_set_text(summary_, trf(Str::list_problems, problems).c_str());
       lv_obj_set_style_text_color(summary_, theme::crit(), 0);
     }
   }

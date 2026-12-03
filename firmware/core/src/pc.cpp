@@ -4,6 +4,7 @@
 #include <cstring>
 #include <vector>
 
+#include "dm/i18n.h"
 #include "dm/json.h"
 
 namespace dm {
@@ -29,6 +30,16 @@ cJSON *message(const char *type) {
 cJSON *welcome_message() {
   cJSON *msg = message("welcome");
   cJSON_AddStringToObject(msg, "name", "Desk Monitor");
+  cJSON_AddStringToObject(msg, "language", i18n::code(i18n::language()));
+  return msg;
+}
+
+/**
+ * @description Builds {"type": "language", "language": code}: the screen language changed.
+ */
+cJSON *language_message() {
+  cJSON *msg = message("language");
+  cJSON_AddStringToObject(msg, "language", i18n::code(i18n::language()));
   return msg;
 }
 
@@ -84,7 +95,7 @@ void PcSession::on_message(uint32_t connection, const std::string &text) {
   if (!cJSON_IsObject(root.get())) return;
   const std::string type = json::str(root.get(), "type");
 
-  std::string paired_token, paired_name;
+  std::string paired_token, paired_name, language;
   {
     std::lock_guard<std::mutex> lock(mutex_);
     if (connection != connection_) return;
@@ -110,13 +121,13 @@ void PcSession::on_message(uint32_t connection, const std::string &text) {
     } else if (type == "pair" && state_ == State::Unpaired) {
       if (pair_code_.empty() || Clock::now() > pair_deadline_) {
         end_pairing_locked();
-        send_locked(error_message("pair_expired", "Code expiré, recommence l'appairage"));
+        send_locked(error_message("pair_expired", tr(Str::pc_err_pair_expired)));
       } else if (!same_secret(json::str(root.get(), "code"), pair_code_)) {
         if (++pair_attempts_ >= PAIRING_ATTEMPTS) {
           end_pairing_locked();
-          send_locked(error_message("pair_expired", "Trop d'essais, recommence l'appairage"));
+          send_locked(error_message("pair_expired", tr(Str::pc_err_pair_attempts)));
         } else {
-          send_locked(error_message("bad_code", "Code incorrect"));
+          send_locked(error_message("bad_code", tr(Str::pc_err_bad_code)));
         }
       } else {
         end_pairing_locked();
@@ -145,15 +156,35 @@ void PcSession::on_message(uint32_t connection, const std::string &text) {
     } else if (type == "action_result" && state_ == State::Ready) {
       if (!json::boolean(root.get(), "ok", true)) {
         cJSON *toast = cJSON_CreateObject();
-        cJSON_AddStringToObject(toast, "text", json::str(root.get(), "error", "Action refusée par le PC"));
+        cJSON_AddStringToObject(toast, "text", json::str(root.get(), "error", tr(Str::pc_err_action)));
         bus_.post("sys/toast", toast);
       }
+    } else if (type == "set_language" && state_ == State::Ready) {
+      // The companion changes the screen language: applied outside the lock (on_change calls back here)
+      language = json::str(root.get(), "language");
     } else if (type == "ping") {
       send_locked(message("pong"));
     }
   }
   // Saved outside the lock: Settings::on_change may call back into this session
   if (!paired_token.empty()) settings_.set_pc(paired_name, paired_token);
+  if (!language.empty()) {
+    cJSON *update = cJSON_CreateObject();
+    cJSON_AddStringToObject(cJSON_AddObjectToObject(update, "display"), "language", language.c_str());
+    std::string error;
+    // An unknown language is refused: the companion learns the current one again
+    if (!settings_.update(json::print(update), error)) language_changed();
+    cJSON_Delete(update);
+  }
+  flush();
+}
+
+void PcSession::language_changed() {
+  {
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (state_ != State::Ready) return;
+    send_locked(language_message());
+  }
   flush();
 }
 

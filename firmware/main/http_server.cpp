@@ -2,6 +2,7 @@
 
 #include <string>
 
+#include "dm/i18n.h"
 #include "esp_heap_caps.h"
 #include "esp_http_server.h"
 #include "esp_log.h"
@@ -63,7 +64,7 @@ esp_err_t send(httpd_req_t *req, const HttpResponse &r) {
  * @description Every /api/... route except the OTA upload goes through dm::Api.
  */
 esp_err_t api_handler(httpd_req_t *req) {
-  if (req->content_len > MAX_BODY) return send(req, Api::error(413, "requête trop volumineuse"));
+  if (req->content_len > MAX_BODY) return send(req, Api::error(413, tr(Str::api_err_too_large)));
   std::string body(req->content_len, '\0');
   for (size_t received = 0; received < body.size();) {
     const int n = httpd_req_recv(req, body.data() + received, body.size() - received);
@@ -82,12 +83,12 @@ esp_err_t api_handler(httpd_req_t *req) {
  */
 esp_err_t ota_handler(httpd_req_t *req) {
   const std::string pin = g_ctx.settings->get().pin;
-  if (!pin.empty() && header(req, "X-DM-Pin") != pin) return send(req, Api::error(401, "PIN incorrect"));
+  if (!pin.empty() && header(req, "X-DM-Pin") != pin) return send(req, Api::error(401, tr(Str::api_err_pin)));
 
   const esp_partition_t *target = esp_ota_get_next_update_partition(nullptr);
   esp_ota_handle_t ota = 0;
   if (!target || esp_ota_begin(target, OTA_WITH_SEQUENTIAL_WRITES, &ota) != ESP_OK)
-    return send(req, Api::error(500, "partition OTA indisponible"));
+    return send(req, Api::error(500, tr(Str::ota_err_partition)));
 
   ESP_LOGI(TAG, "OTA: %d bytes to %s", req->content_len, target->label);
   static char buf[4096];
@@ -96,12 +97,12 @@ esp_err_t ota_handler(httpd_req_t *req) {
     if (n == HTTPD_SOCK_ERR_TIMEOUT) continue;
     if (n <= 0 || esp_ota_write(ota, buf, n) != ESP_OK) {
       esp_ota_abort(ota);
-      return send(req, Api::error(500, "écriture du firmware interrompue"));
+      return send(req, Api::error(500, tr(Str::ota_err_write)));
     }
     remaining -= n;
   }
   if (esp_ota_end(ota) != ESP_OK || esp_ota_set_boot_partition(target) != ESP_OK)
-    return send(req, Api::error(400, "image firmware invalide"));
+    return send(req, Api::error(400, tr(Str::ota_err_image)));
 
   send(req, HttpResponse{200, R"({"ok":true,"rebooting":true})"});
   // Restart once the answer is out
@@ -116,7 +117,7 @@ esp_err_t ota_handler(httpd_req_t *req) {
 
 esp_err_t reboot_handler(httpd_req_t *req) {
   const std::string pin = g_ctx.settings->get().pin;
-  if (!pin.empty() && header(req, "X-DM-Pin") != pin) return send(req, Api::error(401, "PIN incorrect"));
+  if (!pin.empty() && header(req, "X-DM-Pin") != pin) return send(req, Api::error(401, tr(Str::api_err_pin)));
   send(req, HttpResponse{200, R"({"ok":true})"});
   vTaskDelay(pdMS_TO_TICKS(500));
   esp_restart();

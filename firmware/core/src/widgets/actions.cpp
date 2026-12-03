@@ -34,24 +34,24 @@ void execute(WidgetContext &ctx, const cJSON *action, const std::string &entity,
       if (needs_keypad(target, state)) return open_keypad_sheet(ctx, target, label);
       // Unlocking a door asks first, unless the action already did
       if (entity_domain(target) == "lock" && !strcmp(json::str(state, "s"), "locked") && !confirmed) {
-        return confirm_then(ctx, "Déverrouiller " + label + " ?", [&ctx, target] {
+        return confirm_then(ctx, trf(Str::action_unlock_ask, label.c_str()), [&ctx, target] {
           ctx.services.ha_call("lock", "unlock", target, nullptr);
         });
       }
       return toggle_entity(ctx.services, target, state);
     }
     if (!open_more_info(ctx, target, label, icon))
-      ctx.app.toast("Pas de réglages pour cette entité");
+      ctx.app.toast(tr(Str::action_no_settings));
     return;
   }
   if (!strcmp(kind, "ha")) {
-    if (!ctx.services.ha_call) return ctx.app.toast("Home Assistant non configuré");
+    if (!ctx.services.ha_call) return ctx.app.toast(tr(Str::ha_not_configured));
     const cJSON *data = json::get(action, "data");
     ctx.services.ha_call(json::str(action, "domain"), json::str(action, "service"), json::str(action, "entity_id"),
                          data ? cJSON_Duplicate(data, true) : nullptr);
     return;
   }
-  if (!ctx.services.pc_action || !ctx.services.pc_action(action)) ctx.app.toast("PC non connecté");
+  if (!ctx.services.pc_action || !ctx.services.pc_action(action)) ctx.app.toast(tr(Str::pc_not_connected));
 }
 
 /**
@@ -72,8 +72,8 @@ class ConfirmSheet {
     lv_obj_t *row = make_box(panel, LV_FLEX_FLOW_ROW);
     lv_obj_set_width(row, lv_pct(100));
     lv_obj_set_style_pad_column(row, 12, 0);
-    make_button(row, "Annuler", false);
-    make_button(row, "Confirmer", true);
+    make_button(row, tr(Str::common_cancel), false);
+    make_button(row, tr(Str::common_confirm), true);
   }
 
  private:
@@ -106,7 +106,7 @@ class ConfirmSheet {
 };
 
 void confirm_then(WidgetContext &ctx, const std::string &question, std::function<void()> run) {
-  if (!ctx.services.ha_call) return ctx.app.toast("Home Assistant non configuré");
+  if (!ctx.services.ha_call) return ctx.app.toast(tr(Str::ha_not_configured));
   new ConfirmSheet(ctx, question, std::move(run));  // owned by its sheet
 }
 
@@ -119,7 +119,8 @@ void run_action(WidgetContext &ctx, const cJSON *action, const std::string &enti
 
   // The layout (and the action in it) may be replaced while the sheet is open: keep copies
   json::Ptr copy = json::own(cJSON_Duplicate(action, true));
-  const std::string question = cJSON_IsString(confirm) ? confirm->valuestring : name.empty() ? "Confirmer ?" : name + " : confirmer ?";
+  const std::string question = cJSON_IsString(confirm) ? confirm->valuestring : name.empty() ? std::string(tr(Str::action_confirm_ask))
+                                                                                          : trf(Str::action_confirm_named, name.c_str());
   const std::string icon_copy = icon ? icon : "";
   new ConfirmSheet(ctx, question, [&ctx, copy, entity, name, icon_copy] {  // owned by its sheet
     execute(ctx, copy.get(), entity, name, icon_copy.empty() ? nullptr : icon_copy.c_str(), true);

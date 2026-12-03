@@ -88,11 +88,13 @@ class CurrentWeather : public Widget {
 
     lv_label_set_text(place_, json::str(w, "name"));
     const double feel = json::num(now, "feel", NAN), rh = json::num(now, "rh", NAN), wind = json::num(now, "wind", NAN);
-    lv_label_set_text_fmt(details_, "Ressenti %s  ·  %d %%  ·  %d km/h", degrees(feel).c_str(),
-                          std::isnan(rh) ? 0 : static_cast<int>(rh), std::isnan(wind) ? 0 : static_cast<int>(std::lround(wind)));
+    lv_label_set_text(details_, trf(Str::weather_details, degrees(feel).c_str(), std::isnan(rh) ? 0 : static_cast<int>(rh),
+                                    std::isnan(wind) ? 0 : static_cast<int>(std::lround(wind)))
+                                    .c_str());
     const cJSON *today = cJSON_GetArrayItem(json::get(w, "daily"), 0);
-    lv_label_set_text_fmt(range_, "Min %s  ·  Max %s", degrees(json::num(today, "tmin", NAN)).c_str(),
-                          degrees(json::num(today, "tmax", NAN)).c_str());
+    lv_label_set_text(range_, trf(Str::weather_range, degrees(json::num(today, "tmin", NAN)).c_str(),
+                                  degrees(json::num(today, "tmax", NAN)).c_str())
+                                  .c_str());
   }
 
   bool big_ = false;
@@ -138,7 +140,7 @@ class Forecast : public Widget {
     for (size_t i = 0; i < days_.size(); i++) {
       const cJSON *day = cJSON_GetArrayItem(daily, static_cast<int>(i));
       const int code = static_cast<int>(json::num(day, "code", -1));
-      lv_label_set_text(days_[i].name, i == 0 ? "auj." : util::day_name(static_cast<int>(json::num(day, "wday")), true));
+      lv_label_set_text(days_[i].name, i == 0 ? tr(Str::date_today_short) : util::day_name(static_cast<int>(json::num(day, "wday")), true));
       lv_label_set_text(days_[i].icon, theme::icon(util::weather_icon(code, true)));
       lv_obj_set_style_text_color(days_[i].icon, util::weather_color(code, true), 0);
       lv_label_set_text(days_[i].max, degrees(json::num(day, "tmax", NAN)).c_str());

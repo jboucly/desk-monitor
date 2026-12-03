@@ -1,10 +1,11 @@
-// Device settings (Wi-Fi, Home Assistant, weather, display, 3D printer, CI pipelines), stored in settings.json.
+// Device settings (Wi-Fi, Home Assistant, weather, display, language, 3D printer, CI pipelines), stored in settings.json.
 #pragma once
 
 #include <functional>
 #include <mutex>
 #include <string>
 
+#include "dm/i18n.h"
 #include "dm/services.h"
 
 namespace dm {
@@ -23,6 +24,7 @@ struct SettingsData {
   std::string timezone = "CET-1CEST,M3.5.0,M10.5.0/3";
   int brightness = 100;   // backlight, percent
   int sleep_minutes = 5;  // backlight off after inactivity, 0 = never
+  std::string language = i18n::code(i18n::default_language());  // screen language ("fr", "en")
   std::string pin;        // protects write API calls when not empty
   std::string pc_name;    // paired PC companion (one at a time)
   std::string pc_token;   // secret the paired PC presents in its "hello"
@@ -48,12 +50,12 @@ struct SettingsData {
 class Settings {
  public:
   // Which group of settings changed in an update (bit mask)
-  enum Change : unsigned { WIFI = 1, HA = 2, WEATHER = 4, DISPLAY = 8, TIME = 16, PC = 32, PRINTER = 64, CI = 128 };
+  enum Change : unsigned { WIFI = 1, HA = 2, WEATHER = 4, DISPLAY = 8, TIME = 16, PC = 32, PRINTER = 64, CI = 128, LANGUAGE = 256 };
 
   explicit Settings(Storage &storage) : storage_(storage) {}
 
   /**
-   * @description Loads settings.json, keeping the defaults for missing fields.
+   * @description Loads settings.json, keeping the defaults for missing fields, and applies the language.
    */
   void load();
 
@@ -69,9 +71,9 @@ class Settings {
 
   /**
    * @description Merges a partial update from the web editor and saves it.
-   * Empty secret fields keep the stored value.
+   * Empty secret fields keep the stored value. A new language is applied (i18n::set_language) before on_change.
    * @param body JSON object with the same shape as to_public_json().
-   * @param error Receives a French message on failure.
+   * @param error Receives a message in the screen language on failure.
    * @returns True when the update was applied.
    */
   bool update(const std::string &body, std::string &error);

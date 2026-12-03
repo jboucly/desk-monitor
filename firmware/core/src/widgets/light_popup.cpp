@@ -146,7 +146,7 @@ class LightPopup {
       lv_obj_set_style_bg_color(tab, theme::accent(), LV_STATE_CHECKED);
       lv_obj_set_style_bg_opa(tab, LV_OPA_COVER, LV_STATE_CHECKED);
       lv_obj_add_flag(tab, LV_OBJ_FLAG_CLICKABLE);
-      lv_obj_t *label = theme::make_label(tab, &dm_font_16, theme::text(), i == 0 ? "Couleur" : "Blanc");
+      lv_obj_t *label = theme::make_label(tab, &dm_font_16, theme::text(), i == 0 ? tr(Str::light_color) : tr(Str::light_white));
       lv_obj_center(label);
       lv_obj_add_event_cb(
           tab,
@@ -223,12 +223,12 @@ class LightPopup {
 
       lv_obj_t *legend = row(temp_box_);
       lv_obj_set_flex_align(legend, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-      theme::make_label(legend, &dm_font_14, theme::text2(), "Chaud");
-      theme::make_label(legend, &dm_font_14, theme::text2(), "Froid");
+      theme::make_label(legend, &dm_font_14, theme::text2(), tr(Str::light_warm));
+      theme::make_label(legend, &dm_font_14, theme::text2(), tr(Str::light_cold));
     }
 
     if (!features_.color && !features_.temp) {
-      lv_obj_t *hint = theme::make_label(body_, &dm_font_16, theme::text2(), "Cette lumière ne gère que l'allumage.");
+      lv_obj_t *hint = theme::make_label(body_, &dm_font_16, theme::text2(), tr(Str::light_on_off_only));
       lv_obj_center(hint);
     }
     show_mode();
@@ -274,11 +274,11 @@ class LightPopup {
     lv_obj_set_style_text_color(icon_, on ? lv_color_mix(color, lv_color_black(), 140) : theme::text(), 0);
 
     const int pct = static_cast<int>(std::lround(json::num(attrs, "brightness", 0) * 100.0 / 255.0));
-    lv_label_set_text(status_, on ? (features_.brightness ? (std::to_string(pct) + " %").c_str() : "Allumée") : "Éteinte");
+    lv_label_set_text(status_, on ? (features_.brightness ? util::format_percent(pct, 0).c_str() : tr(Str::light_on)) : tr(Str::light_off));
 
     if (brightness_ && !dragging_) {
       lv_slider_set_value(brightness_, on ? std::max(pct, 1) : 1, LV_ANIM_OFF);
-      lv_label_set_text_fmt(brightness_label_, "%d %%", on ? pct : 0);
+      lv_label_set_text(brightness_label_, util::format_percent(on ? pct : 0, 0).c_str());
     }
     if (brightness_) {
       lv_obj_set_style_bg_color(brightness_, lv_color_mix(color, lv_color_black(), 110), LV_PART_INDICATOR);
@@ -341,7 +341,7 @@ class LightPopup {
   static void on_brightness(lv_event_t *e) {
     auto *self = static_cast<LightPopup *>(lv_event_get_user_data(e));
     const int pct = lv_slider_get_value(self->brightness_);
-    lv_label_set_text_fmt(self->brightness_label_, "%d %%", pct);
+    lv_label_set_text(self->brightness_label_, util::format_percent(pct, 0).c_str());
     self->dragging_ = lv_event_get_code(e) != LV_EVENT_RELEASED;
     if (lv_event_get_code(e) != LV_EVENT_RELEASED) return;
     cJSON *data = cJSON_CreateObject();
@@ -367,7 +367,7 @@ class LightPopup {
 }  // namespace
 
 void open_light_popup(WidgetContext &ctx, const std::string &entity_id, const std::string &name, const char *icon) {
-  if (!ctx.services.ha_call) return ctx.app.toast("Home Assistant non configuré");
+  if (!ctx.services.ha_call) return ctx.app.toast(tr(Str::ha_not_configured));
   new LightPopup(ctx, entity_id, name, icon);  // owned by its sheet, deleted on close
 }
 

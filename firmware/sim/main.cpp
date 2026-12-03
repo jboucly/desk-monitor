@@ -580,6 +580,10 @@ int main(int argc, char **argv) {
   settings.on_change = [&](unsigned changes) {
     if ((changes & dm::Settings::CI) && !mock_ci) ci.configure(dm::make_ci_config(settings.get()));
     if (changes & dm::Settings::PC) pc.forget();
+    if (changes & dm::Settings::LANGUAGE) {
+      app.relocalize();
+      pc.language_changed();
+    }
     if ((changes & dm::Settings::PRINTER) && !mock_printer) connect_printer();
     if (changes & dm::Settings::WEATHER) {
       const dm::SettingsData now = settings.get();

@@ -52,15 +52,15 @@ lv_color_t state_color(const char *state) {
 }
 
 const char *state_text(const char *state) {
-  if (!strcmp(state, "printing")) return "Impression";
-  if (!strcmp(state, "paused")) return "En pause";
-  if (!strcmp(state, "finished")) return "Terminée";
-  if (!strcmp(state, "stopped")) return "Arrêtée";
-  if (!strcmp(state, "error")) return "Erreur";
-  if (!strcmp(state, "idle")) return "Prête";
-  if (!strcmp(state, "off")) return "Non configurée";
-  if (!strcmp(state, "offline")) return "Hors ligne";
-  return "Connexion…";
+  if (!strcmp(state, "printing")) return tr(Str::printer_state_printing);
+  if (!strcmp(state, "paused")) return tr(Str::printer_state_paused);
+  if (!strcmp(state, "finished")) return tr(Str::printer_state_finished);
+  if (!strcmp(state, "stopped")) return tr(Str::printer_state_stopped);
+  if (!strcmp(state, "error")) return tr(Str::printer_state_error);
+  if (!strcmp(state, "idle")) return tr(Str::printer_state_idle);
+  if (!strcmp(state, "off")) return tr(Str::printer_state_off);
+  if (!strcmp(state, "offline")) return tr(Str::printer_state_offline);
+  return tr(Str::common_connecting);
 }
 
 /**
@@ -275,26 +275,26 @@ class PrinterCard : public Widget {
     const bool job = running(state) || !strcmp(state, "finished");
     const double progress = json::num(p, "progress", NAN);
     const lv_color_t color = state_color(state);
-    const std::string title = !title_.empty() ? title_ : json::str(p, "model_name", "Imprimante 3D");
+    const std::string title = !title_.empty() ? title_ : json::str(p, "model_name", tr(Str::printer_title));
     const char *file = json::str(p, "name");
 
     std::string big;
-    if (job && !std::isnan(progress)) big = util::format_number(progress, 0) + " %";
+    if (job && !std::isnan(progress)) big = util::format_percent(progress, 0);
     else big = state_text(state);
 
     // Time left and end, or what to do when nothing prints
     std::string left;
     if (running(state) && !preparing(p)) {
       const double remaining = json::num(p, "remaining", NAN);
-      if (!std::isnan(remaining) && remaining > 0) left = "reste " + util::format_elapsed(remaining);
+      if (!std::isnan(remaining) && remaining > 0) left = trf(Str::printer_left, util::format_elapsed(remaining).c_str());
     }
 
     if (compact_) {
       lv_label_set_text(name_, *file && job ? file : title.c_str());
       lv_label_set_text(big_, job && !std::isnan(progress) ? big.c_str() : "");
-      std::string line = preparing(p) ? "Préparation…" : job ? state_text(state) : big;
+      std::string line = preparing(p) ? tr(Str::printer_preparing) : job ? state_text(state) : big;
       if (!left.empty()) line += " · " + left;
-      if (!strcmp(state, "off")) line = "À configurer dans l'éditeur";
+      if (!strcmp(state, "off")) line = tr(Str::printer_configure);
       else if (!job && json::get(p, "nozzle")) line += " · " + temperature(p, "nozzle", "nozzle_target");
       lv_label_set_text(details_, line.c_str());
       lv_obj_set_style_text_color(details_, color, 0);
@@ -303,20 +303,20 @@ class PrinterCard : public Widget {
       return;
     }
 
-    std::string state_line = preparing(p) ? "Préparation…" : job ? state_text(state) : title;
+    std::string state_line = preparing(p) ? tr(Str::printer_preparing) : job ? state_text(state) : title;
     const int layer = static_cast<int>(json::num(p, "layer", -1)), layers = static_cast<int>(json::num(p, "layers", -1));
-    if (wide_ && running(state) && layers > 0) state_line += " · couche " + std::to_string(layer) + "/" + std::to_string(layers);
+    if (wide_ && running(state) && layers > 0) state_line += " · " + trf(Str::printer_layer_short, layer, layers);
     lv_label_set_text(state_, state_line.c_str());
     lv_obj_set_style_text_color(state_, job ? color : theme::text2(), 0);
-    lv_label_set_text(name_, *file ? file : !strcmp(state, "off") ? "Aucune imprimante" : "Aucun fichier");
-    std::string details = !strcmp(state, "off") ? "À configurer dans l'éditeur" : left.empty() ? file_details(p) : left;
+    lv_label_set_text(name_, *file ? file : !strcmp(state, "off") ? tr(Str::printer_none) : tr(Str::printer_no_file));
+    std::string details = !strcmp(state, "off") ? tr(Str::printer_configure) : left.empty() ? file_details(p) : left;
     lv_label_set_text(details_, details.c_str());
     thumb_->set_path(json::str(p, "file"));
 
     lv_label_set_text(big_, big.c_str());
     lv_obj_set_style_text_color(big_, job ? theme::text() : color, 0);
     const std::string end = running(state) && !preparing(p) ? end_time(p) : "";
-    lv_label_set_text(end_, end.empty() ? "" : ("fin " + end).c_str());
+    lv_label_set_text(end_, end.empty() ? "" : trf(Str::printer_end, end.c_str()).c_str());
     set_hidden(bar_.track, !job);
     bar_.set(progress, color);
     lv_label_set_text(nozzle_, temperature(p, "nozzle", "nozzle_target").c_str());
@@ -400,7 +400,7 @@ class PrinterDetail {
     build_job();
     build_controls();
     build_temperatures();
-    files_title_ = theme::make_label(body_, &dm_font_14, theme::text3(), "Derniers fichiers");
+    files_title_ = theme::make_label(body_, &dm_font_14, theme::text3(), tr(Str::printer_recent_files));
     lv_obj_set_style_pad_top(files_title_, 6, 0);
     files_ = make_column(body_, 6);
 
@@ -428,7 +428,7 @@ class PrinterDetail {
   void build_header() {
     lv_obj_t *head = make_row(panel_, 10);
     theme::make_icon(head, &dm_icons_24, "printer-3d", theme::accent());
-    title_ = theme::make_label(head, &dm_font_20, theme::text(), "Imprimante 3D");
+    title_ = theme::make_label(head, &dm_font_20, theme::text(), tr(Str::printer_title));
     lv_obj_set_flex_grow(title_, 1);
     theme::single_line(title_);
     lv_obj_t *close = lv_obj_create(head);
@@ -471,16 +471,16 @@ class PrinterDetail {
       lv_obj_set_width(cell, 0);
       lv_obj_set_flex_grow(cell, 1);
       times_value_[i] = theme::make_label(cell, &dm_font_20, theme::text());
-      theme::make_label(cell, &dm_font_14, theme::text3(), i == 0 ? "Écoulé" : i == 1 ? "Restant" : "Fin prévue");
+      theme::make_label(cell, &dm_font_14, theme::text3(), tr(i == 0 ? Str::printer_elapsed : i == 1 ? Str::printer_remaining : Str::printer_expected_end));
     }
   }
 
   void build_controls() {
     lv_obj_t *row = make_row(body_, 8);
     lv_obj_set_style_pad_top(row, 4, 0);
-    pause_.create(row, "pause", "Pause", 44);
-    stop_.create(row, "stop", "Arrêter", 44);
-    light_.create(row, "lightbulb-outline", "Lumière", 44);
+    pause_.create(row, "pause", tr(Str::printer_pause), 44);
+    stop_.create(row, "stop", tr(Str::printer_stop), 44);
+    light_.create(row, "lightbulb-outline", tr(Str::printer_light), 44);
     lv_obj_add_event_cb(
         pause_.obj, [](lv_event_t *e) { static_cast<PrinterDetail *>(lv_event_get_user_data(e))->on_pause(); },
         LV_EVENT_CLICKED, this);
@@ -503,7 +503,7 @@ class PrinterDetail {
       lv_obj_t *col = make_column(cell, 0);
       lv_obj_set_width(col, LV_SIZE_CONTENT);
       temps_[i] = theme::make_label(col, &dm_font_20, theme::text());
-      theme::make_label(col, &dm_font_14, theme::text3(), i == 0 ? "Buse" : "Plateau");
+      theme::make_label(col, &dm_font_14, theme::text3(), i == 0 ? tr(Str::printer_nozzle) : tr(Str::printer_bed));
     }
   }
 
@@ -514,16 +514,16 @@ class PrinterDetail {
     state_name_ = state;
     const bool job = running(state) || !strcmp(state, "finished");
     const lv_color_t color = state_color(state);
-    lv_label_set_text(title_, json::str(p, "model_name", "Imprimante 3D"));
+    lv_label_set_text(title_, json::str(p, "model_name", tr(Str::printer_title)));
 
-    std::string state_line = preparing(p) ? "Préparation (chauffe, calibration)" : state_text(state);
+    std::string state_line = preparing(p) ? tr(Str::printer_preparing_long) : state_text(state);
     const char *error = json::str(p, "error");
     if (*error) state_line += std::string(" · ") + error;
     lv_label_set_text(state_, state_line.c_str());
     lv_obj_set_style_text_color(state_, color, 0);
     const char *file = json::str(p, "name");
-    lv_label_set_text(name_, *file ? file : !strcmp(state, "off") ? "Aucune imprimante" : "Aucun fichier");
-    const std::string details = !strcmp(state, "off") ? "Choisis le modèle et l'adresse dans l'éditeur, onglet Réglages" : file_details(p);
+    lv_label_set_text(name_, *file ? file : !strcmp(state, "off") ? tr(Str::printer_none) : tr(Str::printer_no_file));
+    const std::string details = !strcmp(state, "off") ? tr(Str::printer_configure_long) : file_details(p);
     lv_label_set_text(details_, details.c_str());
     thumb_->set_path(json::str(p, "file"));
 
@@ -532,9 +532,9 @@ class PrinterDetail {
     set_hidden(progress_row_, !job);
     set_hidden(bar_.track, !job);
     set_hidden(times_, !job);
-    lv_label_set_text(percent_, std::isnan(progress) ? "—" : (util::format_number(progress, 0) + " %").c_str());
+    lv_label_set_text(percent_, util::format_percent(progress, 0).c_str());
     const int layer = static_cast<int>(json::num(p, "layer", -1)), layers = static_cast<int>(json::num(p, "layers", -1));
-    lv_label_set_text(layer_, layers > 0 ? ("couche " + std::to_string(layer) + " / " + std::to_string(layers)).c_str() : "");
+    lv_label_set_text(layer_, layers > 0 ? trf(Str::printer_layer, layer, layers).c_str() : "");
     bar_.set(progress, color);
     const double elapsed = json::num(p, "elapsed", NAN), remaining = json::num(p, "remaining", NAN);
     lv_label_set_text(times_value_[0], util::format_elapsed(elapsed).c_str());
@@ -551,14 +551,14 @@ class PrinterDetail {
       return false;
     };
     const bool paused = !strcmp(state, "paused");
-    pause_.set(paused ? "play" : "pause", paused ? "Reprendre" : "Pause", lv_color_white(), 30);
+    pause_.set(paused ? "play" : "pause", tr(paused ? Str::printer_resume : Str::printer_pause), lv_color_white(), 30);
     pause_.enable(running(state) && can(paused ? "resume" : "pause"));
     const bool confirm_stop = confirm_stop_;
-    stop_.set("stop", confirm_stop ? "Confirmer l'arrêt" : "Arrêter", confirm_stop ? theme::crit() : lv_color_white(),
+    stop_.set("stop", tr(confirm_stop ? Str::printer_confirm_stop : Str::printer_stop), confirm_stop ? theme::crit() : lv_color_white(),
               confirm_stop ? LV_OPA_COVER : 30);
     stop_.enable(running(state) && can("stop"));
     const bool light_on = json::boolean(p, "light");
-    light_.set(light_on ? "lightbulb" : "lightbulb-outline", "Lumière", light_on ? theme::warm() : lv_color_white(),
+    light_.set(light_on ? "lightbulb" : "lightbulb-outline", tr(Str::printer_light), light_on ? theme::warm() : lv_color_white(),
                light_on ? 90 : 30);
     light_.enable(json::get(p, "light") && can("light") && strcmp(state, "offline") != 0);
     can_start_ = ready(state) && can("start");
@@ -616,8 +616,8 @@ class PrinterDetail {
       const bool exists = json::boolean(item, "exists", true);
       const bool confirm = confirming_ == path;
       Button start;
-      start.create(row, "play", !exists ? "Supprimé" : confirm ? "Plateau libre ?" : "Lancer", 40);
-      if (confirm) start.set("play", "Plateau libre ?", theme::accent(), LV_OPA_COVER);
+      start.create(row, "play", tr(!exists ? Str::printer_deleted : confirm ? Str::printer_bed_clear_ask : Str::printer_start), 40);
+      if (confirm) start.set("play", tr(Str::printer_bed_clear_ask), theme::accent(), LV_OPA_COVER);
       start.enable(exists && can_start_);
       paths_.push_back(path);
       lv_obj_set_user_data(start.obj, reinterpret_cast<void *>(static_cast<intptr_t>(i)));
@@ -634,7 +634,7 @@ class PrinterDetail {
       if (confirm && can_calibrate_) {
         lv_obj_t *options = make_row(files_, 8);
         lv_obj_set_flex_align(options, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-        lv_obj_t *chip = make_chip(options, "Calibrer le plateau", calibrate_ ? "check-circle" : "close-circle", 36);
+        lv_obj_t *chip = make_chip(options, tr(Str::printer_calibrate), calibrate_ ? "check-circle" : "close-circle", 36);
         set_checked(chip, calibrate_);
         lv_obj_add_event_cb(
             chip, [](lv_event_t *e) { static_cast<PrinterDetail *>(lv_event_get_user_data(e))->on_calibrate(); },
@@ -647,7 +647,7 @@ class PrinterDetail {
 
   bool send(const char *command, const std::string &arg = "") {
     if (ctx_.services.printer_command && ctx_.services.printer_command(command, arg)) return true;
-    ctx_.app.toast("Imprimante non connectée");
+    ctx_.app.toast(tr(Str::printer_not_connected));
     return false;
   }
 
@@ -678,7 +678,7 @@ class PrinterDetail {
     end_confirm();
     // The printer finishes its bed calibration before it stops
     const bool calibrating = preparing(ctx_.bus.get("printer"));
-    if (send("stop")) ctx_.app.toast(calibrating ? "Arrêt après la calibration en cours" : "Arrêt demandé");
+    if (send("stop")) ctx_.app.toast(tr(calibrating ? Str::printer_stop_after_calibration : Str::printer_stop_requested));
     render(ctx_.bus.get("printer"));
   }
 
@@ -696,7 +696,7 @@ class PrinterDetail {
       // The setting goes first: the printer reads it when the print starts
       const bool set = !can_calibrate_ || send("calibrate", calibrate_ ? "on" : "off");
       if (set && send("start", path))
-        ctx_.app.toast(can_calibrate_ && !calibrate_ ? "Impression lancée sans calibration" : "Impression lancée");
+        ctx_.app.toast(tr(can_calibrate_ && !calibrate_ ? Str::printer_started_no_calibration : Str::printer_started));
     }
     // Rebuilt after the event: the row holding the button is deleted
     lv_async_call(refresh_files_async, this);

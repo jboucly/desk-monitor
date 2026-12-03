@@ -6,6 +6,7 @@
 
 #include "dm/app.h"
 #include "dm/bus.h"
+#include "dm/i18n.h"
 #include "dm/json.h"
 #include "dm/rules.h"
 #include "dm/theme.h"

@@ -12,6 +12,7 @@
 #include <algorithm>
 #include <cstring>
 
+#include "dm/i18n.h"
 #include "dm/json.h"
 #include "printer_driver.h"
 
@@ -147,7 +148,7 @@ class CrealityDriver : public PrinterDriver {
     }
     if (const cJSON *err = json::get(r, "err")) {
       const double errcode = number(err, "errcode");
-      const std::string error = !std::isnan(errcode) && errcode != 0 ? "Erreur " + std::to_string(static_cast<int>(errcode)) : "";
+      const std::string error = !std::isnan(errcode) && errcode != 0 ? trf(Str::printer_err_code, static_cast<int>(errcode)) : "";
       if (error != s.error) {
         s.error = error;
         changes |= STATUS;

@@ -34,9 +34,15 @@ class App {
 
   /**
    * @description Validates a layout, saves it and schedules a rebuild. Thread-safe.
-   * @param error Receives a French message when the layout is rejected.
+   * @param error Receives a message in the screen language when the layout is rejected.
    */
   bool set_layout(const std::string &text, std::string &error);
+
+  /**
+   * @description Schedules a rebuild of the current layout, so that every label takes the language
+   * just set with i18n::set_language(). Thread-safe.
+   */
+  void relocalize();
 
   /**
    * @description Current layout as JSON. Thread-safe.

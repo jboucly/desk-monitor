@@ -29,25 +29,25 @@ struct SecurityLook {
 SecurityLook security_look(const std::string &entity, const cJSON *state) {
   const std::string s = json::str(state, "s");
   if (entity_domain(entity) == "lock") {
-    if (s == "locked") return {"Verrouillé", "lock", theme::ok(), false};
-    if (s == "unlocked") return {"Déverrouillé", "lock-open-variant", theme::warn(), true};
-    if (s == "open") return {"Ouvert", "door-open", theme::warn(), true};
-    if (s == "locking") return {"Verrouillage…", "lock", theme::warn(), false};
-    if (s == "unlocking" || s == "opening") return {"Déverrouillage…", "lock-open-variant", theme::warn(), false};
-    if (s == "jammed") return {"Bloqué !", "lock", theme::crit(), true};
-    return {"Indisponible", "lock", theme::text3(), false};
+    if (s == "locked") return {tr(Str::state_locked), "lock", theme::ok(), false};
+    if (s == "unlocked") return {tr(Str::state_unlocked), "lock-open-variant", theme::warn(), true};
+    if (s == "open") return {tr(Str::state_open), "door-open", theme::warn(), true};
+    if (s == "locking") return {tr(Str::lock_locking), "lock", theme::warn(), false};
+    if (s == "unlocking" || s == "opening") return {tr(Str::lock_unlocking), "lock-open-variant", theme::warn(), false};
+    if (s == "jammed") return {tr(Str::lock_jammed), "lock", theme::crit(), true};
+    return {tr(Str::state_unavailable), "lock", theme::text3(), false};
   }
-  if (s == "disarmed") return {"Désarmée", "shield-off", theme::text2(), false};
-  if (s == "armed_home") return {"Armée (maison)", "shield-home", theme::accent(), true};
-  if (s == "armed_away") return {"Armée (absent)", "shield-lock", theme::accent(), true};
-  if (s == "armed_night") return {"Armée (nuit)", "shield-moon", theme::accent(), true};
-  if (s == "armed_vacation") return {"Armée (vacances)", "shield-airplane", theme::accent(), true};
-  if (s == "armed_custom_bypass") return {"Armée (perso)", "shield-lock", theme::accent(), true};
-  if (s == "pending") return {"En attente…", "shield-alert-outline", theme::warn(), true};
-  if (s == "arming") return {"Armement…", "shield-lock", theme::warn(), false};
-  if (s == "disarming") return {"Désarmement…", "shield-off", theme::warn(), false};
-  if (s == "triggered") return {"Déclenchée !", "bell-ring", theme::crit(), true};
-  return {"Indisponible", "shield-off", theme::text3(), false};
+  if (s == "disarmed") return {tr(Str::alarm_disarmed), "shield-off", theme::text2(), false};
+  if (s == "armed_home") return {tr(Str::alarm_armed_home), "shield-home", theme::accent(), true};
+  if (s == "armed_away") return {tr(Str::alarm_armed_away), "shield-lock", theme::accent(), true};
+  if (s == "armed_night") return {tr(Str::alarm_armed_night), "shield-moon", theme::accent(), true};
+  if (s == "armed_vacation") return {tr(Str::alarm_armed_vacation), "shield-airplane", theme::accent(), true};
+  if (s == "armed_custom_bypass") return {tr(Str::alarm_armed_custom), "shield-lock", theme::accent(), true};
+  if (s == "pending") return {tr(Str::alarm_pending), "shield-alert-outline", theme::warn(), true};
+  if (s == "arming") return {tr(Str::alarm_arming), "shield-lock", theme::warn(), false};
+  if (s == "disarming") return {tr(Str::alarm_disarming), "shield-off", theme::warn(), false};
+  if (s == "triggered") return {tr(Str::alarm_triggered), "bell-ring", theme::crit(), true};
+  return {tr(Str::state_unavailable), "shield-off", theme::text3(), false};
 }
 
 /**
@@ -69,18 +69,18 @@ std::vector<Command> commands_of(const std::string &entity, const cJSON *state) 
   const bool code = has_code(state);
   std::vector<Command> out;
   if (entity_domain(entity) == "lock") {
-    out.push_back({"Verrouiller", "lock", "lock", code});
-    out.push_back({"Déverrouiller", "lock-open-variant", "unlock", code});
-    if (features & LOCK_OPEN) out.push_back({"Ouvrir", "door-open", "open", code});
+    out.push_back({tr(Str::lock_lock), "lock", "lock", code});
+    out.push_back({tr(Str::lock_unlock), "lock-open-variant", "unlock", code});
+    if (features & LOCK_OPEN) out.push_back({tr(Str::lock_open), "door-open", "open", code});
     return out;
   }
   // Arming needs the code only when the panel says so (code_arm_required, true by default)
   const bool arm_code = code && json::boolean(attrs, "code_arm_required", true);
-  out.push_back({"Désarmer", "shield-off", "alarm_disarm", code});
-  if (features & ALARM_ARM_HOME) out.push_back({"Maison", "shield-home", "alarm_arm_home", arm_code});
-  if (features & ALARM_ARM_AWAY) out.push_back({"Absent", "shield-lock", "alarm_arm_away", arm_code});
-  if (features & ALARM_ARM_NIGHT) out.push_back({"Nuit", "shield-moon", "alarm_arm_night", arm_code});
-  if (features & ALARM_ARM_VACATION) out.push_back({"Vacances", "shield-airplane", "alarm_arm_vacation", arm_code});
+  out.push_back({tr(Str::alarm_disarm), "shield-off", "alarm_disarm", code});
+  if (features & ALARM_ARM_HOME) out.push_back({tr(Str::alarm_arm_home), "shield-home", "alarm_arm_home", arm_code});
+  if (features & ALARM_ARM_AWAY) out.push_back({tr(Str::alarm_arm_away), "shield-lock", "alarm_arm_away", arm_code});
+  if (features & ALARM_ARM_NIGHT) out.push_back({tr(Str::alarm_arm_night), "shield-moon", "alarm_arm_night", arm_code});
+  if (features & ALARM_ARM_VACATION) out.push_back({tr(Str::alarm_arm_vacation), "shield-airplane", "alarm_arm_vacation", arm_code});
   return out;
 }
 
@@ -156,7 +156,7 @@ class KeypadSheet {
     lv_obj_set_style_radius(dots_, 12, 0);
     lv_obj_set_style_bg_color(dots_, lv_color_white(), 0);
     lv_obj_set_style_bg_opa(dots_, 20, 0);
-    hint_ = theme::make_label(dots_, &dm_font_14, theme::text3(), "Code");
+    hint_ = theme::make_label(dots_, &dm_font_14, theme::text3(), tr(Str::alarm_code));
     for (lv_obj_t *&dot : dot_objs_) {
       dot = lv_obj_create(dots_);
       lv_obj_remove_style_all(dot);
@@ -239,7 +239,7 @@ class KeypadSheet {
     } else if (static_cast<int>(self->code_.size()) < MAX_CODE) {
       self->code_ += key;
     }
-    lv_label_set_text(self->hint_, "Code");
+    lv_label_set_text(self->hint_, tr(Str::alarm_code));
     lv_obj_set_style_text_color(self->hint_, theme::text3(), 0);
     self->show_code();
   }
@@ -251,7 +251,7 @@ class KeypadSheet {
       if (self->buttons_[i] != target) continue;
       const Command &command = self->commands_[i];
       if (command.needs_code && self->code_.empty()) {
-        lv_label_set_text(self->hint_, "Tape le code");
+        lv_label_set_text(self->hint_, tr(Str::alarm_enter_code));
         lv_obj_set_style_text_color(self->hint_, theme::crit(), 0);
         return;
       }
@@ -376,7 +376,7 @@ bool needs_keypad(const std::string &entity_id, const cJSON *state) {
 }
 
 void open_keypad_sheet(WidgetContext &ctx, const std::string &entity_id, const std::string &name) {
-  if (!ctx.services.ha_call) return ctx.app.toast("Home Assistant non configuré");
+  if (!ctx.services.ha_call) return ctx.app.toast(tr(Str::ha_not_configured));
   new KeypadSheet(ctx, entity_id, name);  // owned by its sheet, deleted on close
 }
 
