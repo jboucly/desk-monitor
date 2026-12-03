@@ -1,17 +1,18 @@
 // Editor of the display rules of a Home Assistant tile (props.rules).
+import { t, tx, type TextKey } from '../i18n';
 import type { HaEntity, Rule, RuleCondition } from '../types';
 import { Field } from './Field';
 import { EntityPicker, IconPicker } from './Pickers';
 
 type Operator = 'always' | 'is' | 'not' | 'above' | 'below' | 'between';
 
-const OPERATORS: Record<Operator, string> = {
-  always: 'toujours',
-  is: 'est',
-  not: 'n’est pas',
-  above: 'supérieur à',
-  below: 'inférieur à',
-  between: 'entre',
+const OPERATORS: Record<Operator, TextKey> = {
+  always: 'rules.op.always',
+  is: 'rules.op.is',
+  not: 'rules.op.not',
+  above: 'rules.op.above',
+  below: 'rules.op.below',
+  between: 'rules.op.between',
 };
 
 /**
@@ -83,30 +84,30 @@ export function ConditionFields(props: {
   };
   return (
     <>
-      <Field label={props.entityLabel ?? 'Entité testée (vide = celle du widget)'}>
+      <Field label={props.entityLabel ?? t('rules.tested_entity')}>
         <EntityPicker value={when.entity ?? ''} entities={props.entities} onChange={(v) => setWhen({ entity: v || undefined })} />
       </Field>
       <div class="row">
-        <Field label="Attribut (vide = état)">
+        <Field label={t('rules.attribute')}>
           <input
             value={when.attr ?? ''}
-            placeholder="état"
+            placeholder={t('rules.state')}
             spellcheck={false}
             onInput={(e) => setWhen({ attr: e.currentTarget.value.trim() || undefined })}
           />
         </Field>
-        <Field label="Condition">
+        <Field label={t('rules.condition')}>
           <select value={op} onChange={(e) => setOperator(e.currentTarget.value as Operator)}>
             {Object.entries(OPERATORS).map(([key, label]) => (
               <option key={key} value={key}>
-                {label}
+                {t(label)}
               </option>
             ))}
           </select>
         </Field>
       </div>
       {(op === 'is' || op === 'not') && (
-        <Field label="Valeur(s), séparées par des virgules">
+        <Field label={t('rules.values')}>
           <input
             value={listText(when[op])}
             placeholder="off, unavailable"
@@ -116,21 +117,21 @@ export function ConditionFields(props: {
         </Field>
       )}
       {op === 'above' && (
-        <Field label="Strictement supérieur à">
+        <Field label={t('rules.strictly_above')}>
           <input value={when.above ?? ''} inputMode="decimal" onInput={(e) => setWhen({ above: parseNumber(e.currentTarget.value) ?? 0 })} />
         </Field>
       )}
       {op === 'below' && (
-        <Field label="Strictement inférieur à">
+        <Field label={t('rules.strictly_below')}>
           <input value={when.below ?? ''} inputMode="decimal" onInput={(e) => setWhen({ below: parseNumber(e.currentTarget.value) ?? 0 })} />
         </Field>
       )}
       {op === 'between' && (
         <div class="row">
-          <Field label="Plus de">
+          <Field label={t('rules.more_than')}>
             <input value={when.above ?? ''} inputMode="decimal" onInput={(e) => setWhen({ above: parseNumber(e.currentTarget.value) ?? 0 })} />
           </Field>
-          <Field label="Moins de">
+          <Field label={t('rules.less_than')}>
             <input value={when.below ?? ''} inputMode="decimal" onInput={(e) => setWhen({ below: parseNumber(e.currentTarget.value) ?? 0 })} />
           </Field>
         </div>
@@ -161,28 +162,28 @@ function RuleRow(props: {
   return (
     <div class="rule">
       <div class="rule-head">
-        <span>Règle {index + 1}</span>
-        <button type="button" class="ghost" title="Monter" disabled={index === 0} onClick={() => props.onMove(-1)}>
+        <span>{t('rules.rule', { index: index + 1 })}</span>
+        <button type="button" class="ghost" title={t('common.move_up')} disabled={index === 0} onClick={() => props.onMove(-1)}>
           ↑
         </button>
-        <button type="button" class="ghost" title="Descendre" disabled={index === count - 1} onClick={() => props.onMove(1)}>
+        <button type="button" class="ghost" title={t('common.move_down')} disabled={index === count - 1} onClick={() => props.onMove(1)}>
           ↓
         </button>
-        <button type="button" class="ghost" title="Supprimer" onClick={props.onDelete}>
+        <button type="button" class="ghost" title={t('common.delete')} onClick={props.onDelete}>
           ✕
         </button>
       </div>
 
       <ConditionFields when={rule.when} entities={props.entities} onChange={(when) => props.onChange({ ...rule, when })} />
 
-      <Field label="Texte affiché (vide = normal)">
+      <Field label={t('rules.text')}>
         <input value={rule.text ?? ''} placeholder="{state} °C" onInput={(e) => set({ text: e.currentTarget.value })} />
       </Field>
       <div class="row">
-        <Field label="Icône">
+        <Field label={t('rules.icon')}>
           <IconPicker value={rule.icon ?? ''} placeholder="" onChange={(v) => set({ icon: v || undefined })} />
         </Field>
-        <Field label="Couleur">
+        <Field label={t('rules.color')}>
           <div class="row rule-color">
             <input type="checkbox" checked={rule.color !== undefined} onChange={(e) => set({ color: e.currentTarget.checked ? '#F87171' : undefined })} />
             {rule.color !== undefined && (
@@ -191,7 +192,7 @@ function RuleRow(props: {
           </div>
         </Field>
       </div>
-      <Field label="Carte colorée (« allumée »)">
+      <Field label={t('rules.active')}>
         <select
           value={rule.active === undefined ? 'auto' : rule.active ? 'on' : 'off'}
           onChange={(e) => {
@@ -199,9 +200,9 @@ function RuleRow(props: {
             set({ active: v === 'auto' ? undefined : v === 'on' });
           }}
         >
-          <option value="auto">Selon l’état</option>
-          <option value="on">Oui</option>
-          <option value="off">Non</option>
+          <option value="auto">{t('rules.active_auto')}</option>
+          <option value="on">{t('common.yes')}</option>
+          <option value="off">{t('common.no')}</option>
         </select>
       </Field>
     </div>
@@ -223,7 +224,7 @@ export function RulesEditor(props: { rules: Rule[] | undefined; entities: HaEnti
 
   return (
     <div class="rules">
-      <h3>Règles d’affichage</h3>
+      <h3>{t('rules.title')}</h3>
       {rules.map((rule, i) => (
         <RuleRow
           key={i}
@@ -237,12 +238,9 @@ export function RulesEditor(props: { rules: Rule[] | undefined; entities: HaEnti
         />
       ))}
       <button type="button" disabled={rules.length >= 12} onClick={() => update([...rules, { when: { is: 'off' }, text: '' }])}>
-        + Ajouter une règle
+        + {t('rules.add')}
       </button>
-      <small class="hint">
-        La première règle vraie s’applique. Dans le texte : {'{state}'} (état), {'{name}'} (nom), {'{attr.xxx}'} (attribut). Exemples : état
-        « off » → « Hors ligne » en rouge ; température supérieure à 25 → couleur orange.
-      </small>
+      <small class="hint">{tx('rules.hint', { state: '{state}', name: '{name}', attr: '{attr.xxx}' })}</small>
     </div>
   );
 }

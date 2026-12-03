@@ -4,7 +4,10 @@
  * @description Protocol driver of a family of printers.
  */
 export interface PrinterDriver {
-  label: string;
+  /**
+   * @description Name of the driver in each language of the editor.
+   */
+  label: Record<'fr' | 'en', string>;
   port: number;
   caps: string[];
 }
@@ -22,7 +25,10 @@ export interface PrinterModel {
 
 export const PRINTER_DRIVERS: Record<string, PrinterDriver> = {
   "creality_ws": {
-    "label": "Creality (WebSocket d'origine, sans root)",
+    "label": {
+      "fr": "Creality (WebSocket d'origine, sans root)",
+      "en": "Creality (stock WebSocket, no root)"
+    },
     "port": 9999,
     "caps": [
       "pause",

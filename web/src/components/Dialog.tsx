@@ -3,6 +3,8 @@
 import { render } from 'preact';
 import { useEffect, useRef } from 'preact/hooks';
 
+import { t } from '../i18n';
+
 /**
  * @description Options of a dialog.
  */
@@ -72,7 +74,7 @@ function Dialog({ message, options, input, onClose }: DialogProps) {
         {input && <input ref={field} type={options.secret ? 'password' : 'text'} inputMode={options.secret ? 'numeric' : undefined} autocomplete="off" />}
         <div class="dialog-actions">
           <button type="button" class="ghost" onClick={() => onClose(null)}>
-            Annuler
+            {t('common.cancel')}
           </button>
           <button ref={confirmButton} type="submit" class={options.danger ? 'destructive' : 'primary'}>
             {options.confirmLabel ?? 'OK'}
@@ -105,7 +107,7 @@ function open(message: string, options: TextOptions, input: boolean): Promise<st
 /**
  * @description Asks the user to confirm an action, like confirm().
  * @returns True when confirmed.
- * @example if (!(await ask('Supprimer la page ?', { confirmLabel: 'Supprimer', danger: true }))) return;
+ * @example if (!(await ask(t('sidebar.delete_ask', { title }), { confirmLabel: t('common.delete'), danger: true }))) return;
  */
 export async function ask(message: string, options: DialogOptions = {}): Promise<boolean> {
   return (await open(message, options, false)) !== null;
