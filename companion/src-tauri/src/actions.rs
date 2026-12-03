@@ -8,9 +8,9 @@ use serde_json::Value;
 pub fn run(action: &Value) -> Result<(), String> {
     match action.get("kind").and_then(Value::as_str).unwrap_or("") {
         "launch" => launch(str_field(action, "target")?),
-        "url" => open::that_detached(str_field(action, "url")?).map_err(|e| format!("URL impossible à ouvrir : {e}")),
+        "url" => open::that_detached(str_field(action, "url")?).map_err(|e| tr!("URL impossible à ouvrir : {e}", "cannot open the URL: {e}")),
         "keys" => Err("keys must be run with press_keys".into()),
-        other => Err(format!("Action « {other} » inconnue de l'app")),
+        other => Err(tr!("Action « {other} » inconnue de l'app", "action “{other}” unknown to the app")),
     }
 }
 
@@ -20,7 +20,7 @@ pub fn is_keys(action: &Value) -> bool {
 }
 
 fn str_field<'a>(action: &'a Value, key: &str) -> Result<&'a str, String> {
-    action.get(key).and_then(Value::as_str).filter(|s| !s.trim().is_empty()).ok_or_else(|| format!("champ « {key} » manquant"))
+    action.get(key).and_then(Value::as_str).filter(|s| !s.trim().is_empty()).ok_or_else(|| tr!("champ « {key} » manquant", "missing “{key}” field"))
 }
 
 /// Starts an application by name ("Spotify") or path.
@@ -43,8 +43,8 @@ fn launch(target: &str) -> Result<(), String> {
 
     match result {
         Ok(status) if status.success() => Ok(()),
-        Ok(_) => Err(format!("« {target} » introuvable")),
-        Err(e) => Err(format!("« {target} » ne démarre pas : {e}")),
+        Ok(_) => Err(tr!("« {target} » introuvable", "“{target}” not found")),
+        Err(e) => Err(tr!("« {target} » ne démarre pas : {e}", "“{target}” does not start: {e}")),
     }
 }
 
@@ -52,9 +52,9 @@ fn launch(target: &str) -> Result<(), String> {
 pub fn press_keys(spec: &str) -> Result<(), String> {
     let chords: Vec<(Vec<Key>, Key)> = spec.split_whitespace().map(parse_chord).collect::<Result<_, _>>()?;
     if chords.is_empty() {
-        return Err("raccourci vide".into());
+        return Err(tr!("raccourci vide", "empty shortcut"));
     }
-    let mut enigo = Enigo::new(&Settings::default()).map_err(|e| format!("clavier indisponible : {e}"))?;
+    let mut enigo = Enigo::new(&Settings::default()).map_err(|e| tr!("clavier indisponible : {e}", "keyboard not available: {e}"))?;
     for (modifiers, key) in chords {
         for m in &modifiers {
             enigo.key(*m, Direction::Press).map_err(key_error)?;
@@ -70,12 +70,12 @@ pub fn press_keys(spec: &str) -> Result<(), String> {
 }
 
 fn key_error(e: enigo::InputError) -> String {
-    format!("touche refusée : {e}")
+    tr!("touche refusée : {e}", "key refused: {e}")
 }
 
 fn parse_chord(chord: &str) -> Result<(Vec<Key>, Key), String> {
     let parts: Vec<String> = chord.split('+').map(|p| p.trim().to_lowercase()).filter(|p| !p.is_empty()).collect();
-    let (last, mods) = parts.split_last().ok_or_else(|| format!("raccourci « {chord} » invalide"))?;
+    let (last, mods) = parts.split_last().ok_or_else(|| tr!("raccourci « {chord} » invalide", "invalid shortcut “{chord}”"))?;
     let modifiers = mods
         .iter()
         .map(|m| match m.as_str() {
@@ -83,7 +83,7 @@ fn parse_chord(chord: &str) -> Result<(Vec<Key>, Key), String> {
             "ctrl" | "control" => Ok(Key::Control),
             "alt" | "option" | "opt" => Ok(Key::Alt),
             "shift" => Ok(Key::Shift),
-            other => Err(format!("modificateur « {other} » inconnu")),
+            other => Err(tr!("modificateur « {other} » inconnu", "unknown modifier “{other}”")),
         })
         .collect::<Result<Vec<_>, _>>()?;
     Ok((modifiers, parse_key(last)?))
@@ -119,7 +119,7 @@ fn parse_key(name: &str) -> Result<Key, String> {
             match (chars.next(), chars.next()) {
                 (Some(c), None) if c.is_ascii_digit() => digit_key(c),
                 (Some(c), None) => Key::Unicode(c),
-                _ => return Err(format!("touche « {name} » inconnue")),
+                _ => return Err(tr!("touche « {name} » inconnue", "unknown key “{name}”")),
             }
         }
     };
@@ -140,7 +140,7 @@ fn function_key(n: u8) -> Result<Key, String> {
         10 => Key::F10,
         11 => Key::F11,
         12 => Key::F12,
-        _ => return Err(format!("touche F{n} non prise en charge")),
+        _ => return Err(tr!("touche F{n} non prise en charge", "key F{n} not supported")),
     })
 }
 

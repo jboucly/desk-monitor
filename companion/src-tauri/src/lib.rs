@@ -1,6 +1,9 @@
 //! Desk Monitor PC companion: a menu bar / tray app that streams metrics to the desk screen
 //! and runs the shortcuts tapped on it.
 
+#[macro_use]
+mod i18n;
+
 mod actions;
 mod claude;
 mod config;
@@ -57,6 +60,12 @@ fn forget(link: State<Link>) {
     let _ = link.commands.send(Command::Forget);
 }
 
+/// Language selector of the window: changes the screen's language too when it is connected.
+#[tauri::command]
+fn set_language(link: State<Link>, language: String) {
+    let _ = link.commands.send(Command::SetLanguage(language));
+}
+
 /// Whether key shortcuts can work; `prompt` opens the macOS permission dialog.
 #[tauri::command]
 fn accessibility(prompt: bool) -> bool {
@@ -69,7 +78,7 @@ fn accessibility(prompt: bool) -> bool {
 async fn open_editor(app: AppHandle) -> Result<(), String> {
     let url = app.state::<Link>().state.lock().unwrap().editor_url.clone();
     if url.is_empty() {
-        return Err("Écran injoignable".into());
+        return Err(tr!("Écran injoignable", "Screen unreachable"));
     }
     editor::open(&app, &url)
 }
@@ -119,7 +128,7 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _, _| overlay::show(app)))
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, None))
-        .invoke_handler(tauri::generate_handler![link_state, start_pairing, submit_code, set_host, forget, accessibility, hide_overlay, open_editor, claude_state, set_claude])
+        .invoke_handler(tauri::generate_handler![link_state, start_pairing, submit_code, set_host, forget, set_language, accessibility, hide_overlay, open_editor, claude_state, set_claude])
         .setup(|app| {
             // Menu bar app: no Dock icon on macOS
             #[cfg(target_os = "macos")]
@@ -131,6 +140,10 @@ pub fn run() {
             if config.ensure_claude_token() {
                 store.save(&config);
             }
+            // The screen's language once it was known, else the system's until the screen tells it
+            if !i18n::set(&config.language) {
+                i18n::set(i18n::system());
+            }
             let claude = claude::start(config.claude_token.clone(), app.path().app_config_dir().ok());
             app.manage(claude.clone());
             let link = link::start(app.handle().clone(), store, media, claude);
@@ -140,7 +153,7 @@ pub fn run() {
                 overlay::setup(&window);
             }
 
-            let open = MenuItem::with_id(app, "open", "Ouvrir Desk Monitor", true, None::<&str>)?;
+            let open = MenuItem::with_id(app, "open", tr!("Ouvrir Desk Monitor", "Open Desk Monitor"), true, None::<&str>)?;
             let quit = MenuItem::with_id(app, "quit", "Quitter", true, None::<&str>)?;
             let menu = Menu::with_items(app, &[&open, &quit])?;
             let mut tray = TrayIconBuilder::with_id("main")

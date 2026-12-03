@@ -25,10 +25,12 @@ pub struct LinkState {
     /// Address typed by the user (empty: automatic)
     pub custom_host: String,
     pub paired: bool,
-    /// Last error or hint, in French
+    /// Last error or hint, in the current language (i18n)
     pub message: String,
     /// Web editor served by the screen; empty while it is not reachable
     pub editor_url: String,
+    /// Language of the window and of the messages ("fr", "en"): the screen's one
+    pub language: String,
 }
 
 /// Requests from the window to the link task.
@@ -38,6 +40,8 @@ pub enum Command {
     SubmitCode(String),
     SetHost(String),
     Forget,
+    /// Language chosen in the window ("fr", "en")
+    SetLanguage(String),
 }
 
 /// Shared handle used by the Tauri commands.
@@ -60,6 +64,7 @@ pub fn start(app: AppHandle, store: ConfigStore, media: Media, claude: Claude) -
         paired: !config.token.is_empty(),
         message: String::new(),
         editor_url: String::new(),
+        language: crate::i18n::code().to_string(),
     }));
     let (tx, rx) = mpsc::unbounded_channel();
     let link = Link { state: state.clone(), commands: tx };
@@ -119,7 +124,7 @@ async fn run(
                 log::warn!("cannot reach {host}: {e}");
                 publish(&app, &state, |s| {
                     s.status = "offline".into();
-                    s.message = format!("Écran introuvable à l'adresse {host} ({e})");
+                    s.message = tr!("Écran introuvable à l'adresse {host} ({e})", "Screen not found at {host} ({e})");
                 });
                 End::Retry
             }
@@ -128,14 +133,14 @@ async fn run(
             // Wait, but react at once to a new address typed meanwhile
             tokio::select! {
                 _ = tokio::time::sleep(RETRY_DELAY) => {}
-                Some(cmd) = commands.recv() => apply_offline_command(&store, &mut config, cmd),
+                Some(cmd) = commands.recv() => apply_offline_command(&app, &store, &mut config, &state, cmd),
             }
         }
     }
 }
 
-/// Commands received while not connected: only the address and "forget" make sense.
-fn apply_offline_command(store: &ConfigStore, config: &mut Config, cmd: Command) {
+/// Commands received while not connected: only the address, "forget" and the language make sense.
+fn apply_offline_command(app: &AppHandle, store: &ConfigStore, config: &mut Config, state: &Arc<Mutex<LinkState>>, cmd: Command) {
     match cmd {
         Command::SetHost(host) => {
             config.host = host;
@@ -146,8 +151,22 @@ fn apply_offline_command(store: &ConfigStore, config: &mut Config, cmd: Command)
             config.token.clear();
             store.save(config);
         }
+        Command::SetLanguage(language) => apply_language(app, store, config, state, &language),
         Command::StartPairing | Command::SubmitCode(_) => {}
     }
+}
+
+/// Switches the companion to a language of the screen, remembers it and tells the window.
+/// An unknown code (from a newer screen) is ignored.
+fn apply_language(app: &AppHandle, store: &ConfigStore, config: &mut Config, state: &Arc<Mutex<LinkState>>, language: &str) {
+    if !crate::i18n::set(language) {
+        return;
+    }
+    if config.language != language {
+        config.language = language.to_string();
+        store.save(config);
+    }
+    publish(app, state, |s| s.language = language.to_string());
 }
 
 type Socket = tokio_tungstenite::WebSocketStream<tokio::net::TcpStream>;
@@ -193,8 +212,8 @@ async fn resolve(name: &str, port: u16) -> Result<Vec<SocketAddr>, String> {
     // No IPv4 answer: any family, as a last resort
     match tokio::time::timeout(Duration::from_secs(8), tokio::net::lookup_host((name, port))).await {
         Ok(Ok(found)) => Ok(found.collect()),
-        Ok(Err(e)) => Err(format!("nom introuvable ({e})")),
-        Err(_) => Err("nom introuvable (délai dépassé)".into()),
+        Ok(Err(e)) => Err(tr!("nom introuvable ({e})", "name not found ({e})")),
+        Err(_) => Err(tr!("nom introuvable (délai dépassé)", "name not found (timeout)")),
     }
 }
 
@@ -202,7 +221,7 @@ async fn resolve(name: &str, port: u16) -> Result<Vec<SocketAddr>, String> {
 /// Returns the socket and the address that answered.
 async fn connect(host: &str, last_address: &str) -> Result<(Socket, SocketAddr), String> {
     let (name, port) = split_host(host);
-    let mut last_error = String::from("aucune adresse");
+    let mut last_error = tr!("aucune adresse", "no address");
 
     let cached: Option<SocketAddr> = last_address.parse().ok();
     if let Some(address) = cached {
@@ -245,15 +264,15 @@ fn editor_url(address: SocketAddr) -> String {
 async fn attempt(address: SocketAddr, host: &str) -> Result<Socket, String> {
     let stream = match tokio::time::timeout(Duration::from_secs(3), tokio::net::TcpStream::connect(address)).await {
         Ok(Ok(stream)) => stream,
-        Ok(Err(e)) => return Err(format!("{address} : {e}")),
-        Err(_) => return Err(format!("{address} : délai dépassé")),
+        Ok(Err(e)) => return Err(tr!("{address} : {e}", "{address}: {e}")),
+        Err(_) => return Err(tr!("{address} : délai dépassé", "{address}: timeout")),
     };
     let _ = stream.set_nodelay(true);
     let url = format!("ws://{host}/api/pc");
     match tokio::time::timeout(Duration::from_secs(5), tokio_tungstenite::client_async(url.as_str(), stream)).await {
         Ok(Ok((socket, _))) => Ok(socket),
-        Ok(Err(e)) => Err(format!("{address} : {e}")),
-        Err(_) => Err(format!("{address} : pas de réponse WebSocket")),
+        Ok(Err(e)) => Err(tr!("{address} : {e}", "{address}: {e}")),
+        Err(_) => Err(tr!("{address} : pas de réponse WebSocket", "{address}: no WebSocket answer")),
     }
 }
 
@@ -387,6 +406,16 @@ async fn session(
                     store.save(config);
                     return End::Reconnect;
                 }
+                // The screen answers with a "language" frame, which switches the companion too;
+                // before the welcome, only the companion changes
+                Command::SetLanguage(language) => {
+                    if welcomed {
+                        Some(json!({ "type": "set_language", "language": language }))
+                    } else {
+                        apply_language(app, store, config, state, &language);
+                        None
+                    }
+                }
             },
         };
         if let Some(message) = outgoing {
@@ -397,7 +426,7 @@ async fn session(
     }
     publish(app, state, |s| {
         s.status = "offline".into();
-        s.message = "Connexion à l'écran perdue".into();
+        s.message = tr!("Connexion à l'écran perdue", "Connection to the screen lost");
     });
     End::Retry
 }
@@ -431,6 +460,10 @@ fn handle_message(
     match msg.get("type").and_then(Value::as_str).unwrap_or("") {
         "welcome" => {
             *welcomed = true;
+            // A screen too old to name its language keeps the companion's one
+            if let Some(language) = msg.get("language").and_then(Value::as_str) {
+                apply_language(app, store, config, state, language);
+            }
             publish(app, state, |s| {
                 s.status = "connected".into();
                 s.paired = true;
@@ -445,9 +478,15 @@ fn handle_message(
                 s.message = if config.token.is_empty() {
                     String::new()
                 } else {
-                    "L'écran ne reconnaît plus ce PC : appaire-le à nouveau".into()
+                    tr!("L'écran ne reconnaît plus ce PC : appaire-le à nouveau", "The screen no longer knows this PC: pair it again")
                 };
             });
+            None
+        }
+        "language" => {
+            if let Some(language) = msg.get("language").and_then(Value::as_str) {
+                apply_language(app, store, config, state, language);
+            }
             None
         }
         "pair_pending" => {
@@ -464,7 +503,7 @@ fn handle_message(
         }
         "error" => {
             let code = msg.get("code").and_then(Value::as_str).unwrap_or("");
-            let text = msg.get("message").and_then(Value::as_str).unwrap_or("Erreur").to_string();
+            let text = msg.get("message").and_then(Value::as_str).map(str::to_string).unwrap_or_else(|| tr!("Erreur", "Error"));
             publish(app, state, |s| {
                 if code == "pair_expired" {
                     s.status = "pair_required".into();
@@ -512,7 +551,10 @@ fn run_action(app: AppHandle, id: Value, action: Value, out: mpsc::UnboundedSend
     };
     if actions::is_keys(&action) {
         if !crate::accessibility_granted(false) {
-            reply(Err("Autorise l'app Desk Monitor dans Réglages Système, Accessibilité".into()));
+            reply(Err(tr!(
+                "Autorise l'app Desk Monitor dans Réglages Système, Accessibilité",
+                "Allow the Desk Monitor app in System Settings, Accessibility"
+            )));
             return;
         }
         let keys = action.get("keys").and_then(Value::as_str).unwrap_or("").to_string();

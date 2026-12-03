@@ -126,6 +126,22 @@ input[type='text'] {
   user-select: text;
 }
 
+/* Language selector: label on the left, select on the right */
+.row:has(> select) {
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+
+select {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  color: var(--text);
+  padding: 6px 10px;
+  font: inherit;
+}
+
 #code {
   font-size: 20px;
   letter-spacing: 6px;
