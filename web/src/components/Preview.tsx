@@ -2,6 +2,7 @@
 import { useRef, useState } from 'preact/hooks';
 
 import { CATALOG, FLAT_BACKGROUND, PC_METRICS, WALLPAPERS, entityIcon, fits } from '../catalog';
+import { t } from '../i18n';
 import type { Page, Theme, Widget } from '../types';
 import { GRID } from '../types';
 import { Icon } from './Icon';
@@ -42,13 +43,13 @@ function WidgetFace({ widget, theme }: { widget: Widget; theme: Theme }) {
       return (
         <div class="face face-clock">
           <span class={big ? 'clock-big' : 'clock'}>12:34</span>
-          {p.show_date !== false && widget.h * widget.w >= 2 && <span class="muted">mercredi 28 octobre</span>}
+          {p.show_date !== false && widget.h * widget.w >= 2 && <span class="muted">{t('preview.date')}</span>}
         </div>
       );
     case 'weather':
       return p.mode === 'forecast' ? (
         <div class="face face-row">
-          {['auj.', 'jeu.', 'ven.', 'sam.', 'dim.'].slice(0, Math.max(1, Math.min(p.days ?? 4, widget.w * 2))).map((d) => (
+          {t('preview.days').split(' ').slice(0, Math.max(1, Math.min(p.days ?? 4, widget.w * 2))).map((d) => (
             <div class="forecast-day" key={d}>
               <span class="muted">{d}</span>
               <Icon name="weather-partly-cloudy" size={22} color="#ffe3a3" />
@@ -69,8 +70,8 @@ function WidgetFace({ widget, theme }: { widget: Widget; theme: Theme }) {
             <Icon name="music-note" size={widget.h >= 2 && widget.w >= 3 ? 40 : 22} color="#fff" />
           </span>
           <span class="media-text">
-            <span class="ellipsis">Titre en cours</span>
-            <span class="muted small ellipsis">Artiste</span>
+            <span class="ellipsis">{t('preview.track')}</span>
+            <span class="muted small ellipsis">{t('preview.artist')}</span>
           </span>
           <span class="badge" style={{ background: theme.accent }}>
             <Icon name="play" size={18} color="#0b0d13" />
@@ -81,7 +82,7 @@ function WidgetFace({ widget, theme }: { widget: Widget; theme: Theme }) {
       return (
         <div class="face face-metrics">
           <span class="small ellipsis">
-            <Icon name="desktop-tower" size={14} color={theme.accent} /> {p.name || 'Mon PC'}
+            <Icon name="desktop-tower" size={14} color={theme.accent} /> {p.name || t('preview.my_pc')}
           </span>
           {[['CPU', 34], ['RAM', 61], ['GPU', 12]].slice(0, widget.h >= 2 ? 3 : 1).map(([label, value]) => (
             <div class="metric-row" key={label}>
@@ -89,7 +90,7 @@ function WidgetFace({ widget, theme }: { widget: Widget; theme: Theme }) {
               <span class="metric-bar">
                 <span style={{ width: `${value}%`, background: theme.accent }} />
               </span>
-              <span class="small">{value} %</span>
+              <span class="small">{t('preview.percent', { value })}</span>
             </div>
           ))}
         </div>
@@ -101,9 +102,9 @@ function WidgetFace({ widget, theme }: { widget: Widget; theme: Theme }) {
             <Icon name="creation" size={14} color={theme.accent} /> {p.name || 'Claude Code'}
           </span>
           {[
-            ['#FBBF24', 'desk-monitor', 'Attend ton accord'],
+            ['#FBBF24', 'desk-monitor', t('preview.claude_waiting')],
             [theme.accent, 'api-gateway', 'Edit · 6 min'],
-            ['#7D86A3', 'website', 'Inactive · 31 min'],
+            ['#7D86A3', 'website', t('preview.claude_idle')],
           ]
             .slice(0, Math.max(1, widget.h * 2 - 1))
             .map(([color, name, status]) => (
@@ -122,7 +123,7 @@ function WidgetFace({ widget, theme }: { widget: Widget; theme: Theme }) {
             <Icon name="chart-bar" size={14} color={theme.accent} /> {p.name || 'Tokens'}
           </span>
           <span class="value">
-            7,8 M <span class="muted small">~ 12,40 $</span>
+            {t('preview.tokens')} <span class="muted small">{t('preview.cost')}</span>
           </span>
           {widget.h >= 2 && (
             <div class="usage-bars">
@@ -136,14 +137,14 @@ function WidgetFace({ widget, theme }: { widget: Widget; theme: Theme }) {
     case 'claude_limits':
       return (
         <div class="face face-row">
-          {[['5 h', 42], ['7 j', 78]].map(([label, value]) => (
+          {[[t('preview.window_5h'), 42], [t('preview.window_week'), 78]].map(([label, value]) => (
             <div class="face-gauge" key={label}>
               <svg viewBox="0 0 100 100" class="gauge">
                 <path d="M 22 78 A 40 40 0 1 1 78 78" class="gauge-track" />
                 <path d={value === 42 ? 'M 22 78 A 40 40 0 0 1 50 10' : 'M 22 78 A 40 40 0 1 1 88 58'} class="gauge-value" style={{ stroke: theme.accent }} />
               </svg>
               <span class="muted small">
-                {label} · {value} %
+                {label} · {t('preview.percent', { value })}
               </span>
             </div>
           ))}
@@ -177,15 +178,15 @@ function WidgetFace({ widget, theme }: { widget: Widget; theme: Theme }) {
       return (
         <div class="face face-metrics">
           <span class="small ellipsis">
-            <Icon name="printer-3d" size={14} color={theme.accent} /> {p.name || 'Imprimante 3D'}
+            <Icon name="printer-3d" size={14} color={theme.accent} /> {p.name || t('widget.printer')}
           </span>
           <span class="value">
-            42 % <span class="muted small">reste 1 h 15</span>
+            {t('preview.percent', { value: 42 })} <span class="muted small">{t('preview.printer_left')}</span>
           </span>
           <span class="metric-bar">
             <span style={{ width: '42%', background: theme.accent }} />
           </span>
-          {widget.h >= 2 && <span class="muted small">Buse 210° · Plateau 60°</span>}
+          {widget.h >= 2 && <span class="muted small">{t('preview.printer_temps')}</span>}
         </div>
       );
     case 'pc_gauge':
@@ -197,7 +198,7 @@ function WidgetFace({ widget, theme }: { widget: Widget; theme: Theme }) {
             <path d="M 22 78 A 40 40 0 1 1 90 45" class="gauge-value" style={{ stroke: theme.accent }} />
           </svg>
           <span class="muted small ellipsis">
-            {p.name || (widget.type === 'pc_gauge' ? PC_METRICS[p.metric ?? 'cpu']?.label : p.entity) || 'Jauge'}
+            {p.name || (widget.type === 'pc_gauge' ? t(PC_METRICS[p.metric ?? 'cpu']?.label ?? 'metric.cpu') : p.entity) || t('preview.gauge')}
           </span>
         </div>
       );
@@ -207,20 +208,20 @@ function WidgetFace({ widget, theme }: { widget: Widget; theme: Theme }) {
           <span class="badge" style={{ background: `linear-gradient(${p.color || theme.accent}, ${p.color || theme.accent}99)` }}>
             <Icon name={p.icon || 'application'} size={22} color="#fff" />
           </span>
-          <span class="small ellipsis">{p.name || 'Raccourci'}</span>
+          <span class="small ellipsis">{p.name || t('widget.shortcut')}</span>
         </div>
       );
     case 'ha_sensor':
       return (
         <div class="face face-sensor">
           <span class="muted small ellipsis">
-            <Icon name={p.icon || entityIcon(p.entity || 'sensor.x')} size={14} color={theme.accent} /> {p.name || p.entity || 'Capteur'}
+            <Icon name={p.icon || entityIcon(p.entity || 'sensor.x')} size={14} color={theme.accent} /> {p.name || p.entity || t('preview.sensor')}
           </span>
           {p.format === 'duration' || (p.format !== 'number' && /uptime|fonctionnement|boot/.test(p.entity ?? '')) ? (
-            <span class="value">12 j 4 h</span>
+            <span class="value">{t('preview.duration')}</span>
           ) : (
             <span class="value">
-              21,5 <span class="muted small">{p.unit || ''}</span>
+              {t('preview.number')} <span class="muted small">{p.unit || ''}</span>
             </span>
           )}
         </div>
@@ -231,10 +232,10 @@ function WidgetFace({ widget, theme }: { widget: Widget; theme: Theme }) {
           <span class="bubble">
             <Icon name={p.icon || entityIcon(p.entity || 'climate.x')} size={big ? 28 : 20} />
           </span>
-          <span class="ellipsis">{p.name || p.entity || CATALOG[widget.type].label}</span>
+          <span class="ellipsis">{p.name || p.entity || t(CATALOG[widget.type].label)}</span>
           {widget.w >= 2 && (
             <span class="muted small">
-              {widget.w >= 3 || widget.h >= 2 ? '−  21,0°  +' : '21,0°'}
+              {widget.w >= 3 || widget.h >= 2 ? `−  ${t('preview.setpoint')}  +` : t('preview.setpoint')}
             </span>
           )}
         </div>
@@ -242,7 +243,7 @@ function WidgetFace({ widget, theme }: { widget: Widget; theme: Theme }) {
     case 'ha_list':
       return (
         <div class="face face-sensor">
-          <span class="muted small ellipsis">{p.name || (p.mode === 'badges' ? 'Statut' : 'Liste')}</span>
+          <span class="muted small ellipsis">{p.name || t(p.mode === 'badges' ? 'preview.status' : 'preview.list')}</span>
           <span class="small ellipsis">
             {((p.items ?? []) as { entity?: string; name?: string }[])
               .map((item) => (p.mode === 'badges' ? '● ' : '') + (item.name || item.entity || '…'))
@@ -254,7 +255,7 @@ function WidgetFace({ widget, theme }: { widget: Widget; theme: Theme }) {
       return (
         <div class="face face-sensor">
           <span class="small ellipsis">
-            <Icon name="chart-line" size={14} color={p.color || theme.accent} /> {p.name || p.entity || 'Historique'}
+            <Icon name="chart-line" size={14} color={p.color || theme.accent} /> {p.name || p.entity || t('preview.history')}
           </span>
           <svg viewBox="0 0 100 30" preserveAspectRatio="none" style={{ width: '100%', height: '50%' }}>
             <polyline points="0,22 15,18 30,20 45,10 60,8 75,14 90,12 100,16" fill="none" stroke={p.color || theme.accent} stroke-width="2" />
@@ -265,7 +266,7 @@ function WidgetFace({ widget, theme }: { widget: Widget; theme: Theme }) {
       return (
         <div class="face face-sensor">
           <span class="small ellipsis">
-            <Icon name={p.icon || entityIcon(p.entity || 'input_number.x')} size={14} color={theme.accent} /> {p.name || p.entity || 'Curseur'}
+            <Icon name={p.icon || entityIcon(p.entity || 'input_number.x')} size={14} color={theme.accent} /> {p.name || p.entity || t('preview.slider')}
           </span>
           <span class="preview-slider">
             <span style={{ width: '45%', background: theme.accent }} />
@@ -280,7 +281,7 @@ function WidgetFace({ widget, theme }: { widget: Widget; theme: Theme }) {
           <span class="bubble">
             <Icon name={p.icon || entityIcon(p.entity || (widget.type === 'ha_cover' ? 'cover.x' : widget.type === 'ha_alarm' ? 'alarm_control_panel.x' : 'select.x'))} size={big ? 28 : 20} />
           </span>
-          <span class="ellipsis">{p.name || p.entity || CATALOG[widget.type].label}</span>
+          <span class="ellipsis">{p.name || p.entity || t(CATALOG[widget.type].label)}</span>
           {widget.w >= 2 && widget.type === 'ha_cover' && <span class="muted small">▲  ▼</span>}
         </div>
       );
@@ -291,7 +292,7 @@ function WidgetFace({ widget, theme }: { widget: Widget; theme: Theme }) {
           <span class="bubble">
             <Icon name={p.icon || entityIcon(p.entity || 'light.x')} size={big ? 28 : 20} />
           </span>
-          <span class="ellipsis">{p.name || p.entity || CATALOG[widget.type].label}</span>
+          <span class="ellipsis">{p.name || p.entity || t(CATALOG[widget.type].label)}</span>
         </div>
       );
     default:
@@ -299,7 +300,7 @@ function WidgetFace({ widget, theme }: { widget: Widget; theme: Theme }) {
       return (
         <div class="face face-center muted">
           <Icon name="alert-circle-outline" size={24} />
-          <span class="small">Inconnu</span>
+          <span class="small">{t('preview.unknown')}</span>
         </div>
       );
   }
@@ -369,7 +370,7 @@ export function Preview({ page, pages, current, onPage, theme, selected, onSelec
             key={`${x}-${y}`}
             class="cell-add"
             style={{ gridColumn: x + 1, gridRow: y + 1 }}
-            title="Ajouter un widget"
+            title={t('app.add_widget')}
             onClick={(e) => {
               e.stopPropagation();
               onAddAt(x, y);

@@ -20,6 +20,9 @@ pub struct Config {
     /// Secret the Claude Code hooks send to the local hook server (generated once).
     #[serde(default)]
     pub claude_token: String,
+    /// Language of the screen, last told by it ("fr", "en"); empty until the first connection.
+    #[serde(default)]
+    pub language: String,
 }
 
 impl Config {

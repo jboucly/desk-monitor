@@ -6,6 +6,7 @@
 #include <set>
 
 #include "ci_provider.h"
+#include "dm/i18n.h"
 #include "dm/json.h"
 #include "dm/settings.h"
 
@@ -159,7 +160,7 @@ bool CiProvider::get(const std::string &path, json::Ptr &tree, bool &changed, st
   }
   tree = json::parse(response.body);
   if (!tree) {
-    error = "réponse illisible";
+    error = tr(Str::ci_err_unreadable);
     return false;
   }
   if (cache && !response.etag.empty()) {
@@ -171,12 +172,12 @@ bool CiProvider::get(const std::string &path, json::Ptr &tree, bool &changed, st
 
 std::string CiProvider::http_error(int status) {
   switch (status) {
-    case 0: return "pas de réponse (réseau)";
-    case 401: return "token refusé";
-    case 403: return "accès refusé ou limite de requêtes atteinte";
-    case 404: return "introuvable (ou token sans accès)";
-    case 429: return "trop de requêtes";
-    default: return "erreur HTTP " + std::to_string(status);
+    case 0: return tr(Str::ci_err_network);
+    case 401: return tr(Str::ci_err_401);
+    case 403: return tr(Str::ci_err_403);
+    case 404: return tr(Str::ci_err_404);
+    case 429: return tr(Str::ci_err_429);
+    default: return trf(Str::ci_err_http, status);
   }
 }
 
@@ -432,8 +433,8 @@ void CiSession::notify_locked(const CiRun &before, const CiRun &after, std::vect
   if (first_round_ || before.status == after.status || !ci_active(before.status)) return;
   const std::string repo = after.repo.c_str(), ref = after.ref.c_str();
   const std::string where = repo.substr(repo.rfind('/') + 1) + (ref.empty() ? "" : " · " + ref);
-  if (after.status == "failed") toasts.push_back("Pipeline en échec : " + where);
-  else if (after.status == "success" && config_.notify_success) toasts.push_back("Pipeline réussi : " + where);
+  if (after.status == "failed") toasts.push_back(trf(Str::ci_toast_failed, where.c_str()));
+  else if (after.status == "success" && config_.notify_success) toasts.push_back(trf(Str::ci_toast_success, where.c_str()));
 }
 
 cJSON *CiSession::tree_locked(bool with_accounts) const {
@@ -451,9 +452,9 @@ cJSON *CiSession::tree_locked(bool with_accounts) const {
     cJSON_AddNumberToObject(a, "repos", static_cast<double>(account.repos.size()));
     cJSON_AddItemToArray(accounts, a);
     if (!account.error.empty() && error.empty())
-      error = std::string(!strcmp(account.provider->name(), "github") ? "GitHub" : "GitLab") + " : " + account.error;
+      error = trf(Str::common_labeled, !strcmp(account.provider->name(), "github") ? "GitHub" : "GitLab", account.error.c_str());
   }
-  if (state_ == "error" && error.empty()) error = "token manquant";
+  if (state_ == "error" && error.empty()) error = tr(Str::ci_err_token_missing);
   cJSON_AddStringToObject(root, "error", error.c_str());
 
   cJSON *runs = cJSON_AddArrayToObject(root, "runs");
@@ -515,11 +516,11 @@ bool CiSession::test(const std::string &provider, const std::string &url, const 
     http = http_;
   }
   if (!http) {
-    out = "CI non disponible";
+    out = tr(Str::ci_unavailable);
     return false;
   }
   if (token.empty()) {
-    out = "token manquant";
+    out = tr(Str::ci_err_token_missing);
     return false;
   }
   std::unique_ptr<CiProvider> p = provider == "gitlab" ? make_gitlab_provider(http, url, token) : make_github_provider(http, token);
@@ -528,7 +529,7 @@ bool CiSession::test(const std::string &provider, const std::string &url, const 
   std::vector<CiRepoRef> repos;
   std::string error;
   p->discover(repos, error);
-  out = login + " · " + std::to_string(repos.size()) + " dépôt(s) actif(s)";
+  out = login + " · " + trf(Str::ci_test_repos, static_cast<int>(repos.size()));
   return true;
 }
 

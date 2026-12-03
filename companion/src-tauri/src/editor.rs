@@ -10,7 +10,7 @@ pub const LABEL: &str = "editor";
 /// Opens the editor window on `url`, or brings it to the front (reloaded there when the screen's
 /// address changed).
 pub fn open(app: &AppHandle, url: &str) -> Result<(), String> {
-    let url: Url = url.parse().map_err(|e| format!("adresse de l'éditeur invalide ({e})"))?;
+    let url: Url = url.parse().map_err(|e| tr!("adresse de l'éditeur invalide ({e})", "invalid editor address ({e})"))?;
     set_regular(app, true);
     if let Some(window) = app.get_webview_window(LABEL) {
         if window.url().map(|current| current.origin() != url.origin()).unwrap_or(true) {
@@ -22,7 +22,7 @@ pub fn open(app: &AppHandle, url: &str) -> Result<(), String> {
         return Ok(());
     }
     WebviewWindowBuilder::new(app, LABEL, WebviewUrl::External(url))
-        .title("Desk Monitor — Éditeur")
+        .title(tr!("Desk Monitor — Éditeur", "Desk Monitor — Editor"))
         .inner_size(1280.0, 840.0)
         .min_inner_size(900.0, 600.0)
         .center()

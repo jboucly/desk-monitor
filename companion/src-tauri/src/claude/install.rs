@@ -44,7 +44,7 @@ fn base_url() -> String {
 }
 
 fn settings_path() -> Result<PathBuf, String> {
-    claude_dir().map(|dir| dir.join("settings.json")).ok_or_else(|| "Dossier personnel introuvable".to_string())
+    claude_dir().map(|dir| dir.join("settings.json")).ok_or_else(|| tr!("Dossier personnel introuvable", "Home folder not found"))
 }
 
 fn read_settings(path: &Path) -> Result<Value, String> {
@@ -52,10 +52,16 @@ fn read_settings(path: &Path) -> Result<Value, String> {
         Ok(text) if text.trim().is_empty() => Ok(json!({})),
         Ok(text) => match serde_json::from_str::<Value>(&text) {
             Ok(value) if value.is_object() => Ok(value),
-            _ => Err(format!("{} n'est pas un JSON valide : corrige-le d'abord", path.display())),
+            _ => {
+                let path = path.display();
+                Err(tr!("{path} n'est pas un JSON valide : corrige-le d'abord", "{path} is not valid JSON: fix it first"))
+            }
         },
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(json!({})),
-        Err(e) => Err(format!("Lecture de {} impossible : {e}", path.display())),
+        Err(e) => {
+            let path = path.display();
+            Err(tr!("Lecture de {path} impossible : {e}", "Cannot read {path}: {e}"))
+        }
     }
 }
 
@@ -70,8 +76,8 @@ fn write_settings(path: &Path, settings: &Value) -> Result<(), String> {
     }
     let text = serde_json::to_string_pretty(settings).map_err(|e| e.to_string())? + "\n";
     let temp = path.with_extension("json.desk-monitor.tmp");
-    std::fs::write(&temp, text).map_err(|e| format!("Écriture impossible : {e}"))?;
-    std::fs::rename(&temp, path).map_err(|e| format!("Écriture impossible : {e}"))
+    std::fs::write(&temp, text).map_err(|e| tr!("Écriture impossible : {e}", "Cannot write: {e}"))?;
+    std::fs::rename(&temp, path).map_err(|e| tr!("Écriture impossible : {e}", "Cannot write: {e}"))
 }
 
 /// True for a hook that points to our server.
@@ -192,10 +198,10 @@ pub fn set_hooks(enabled: bool, token: &str) -> Result<(), String> {
 /// Installs or removes the status line relay.
 pub fn set_statusline(enabled: bool, token: &str) -> Result<(), String> {
     if cfg!(windows) {
-        return Err("Le relais de la status line n'existe que sur macOS et Linux".into());
+        return Err(tr!("Le relais de la status line n'existe que sur macOS et Linux", "The status line relay only exists on macOS and Linux"));
     }
     let path = settings_path()?;
-    let dir = path.parent().ok_or("Dossier introuvable")?.to_path_buf();
+    let dir = path.parent().ok_or_else(|| tr!("Dossier introuvable", "Folder not found"))?.to_path_buf();
     let mut settings = read_settings(&path)?;
     let installed = has_relay(&settings, &dir);
     let backup = dir.join(RELAY_BACKUP);

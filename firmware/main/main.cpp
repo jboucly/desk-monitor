@@ -173,6 +173,10 @@ extern "C" void app_main(void) {
       if (s.ci_github || s.ci_gitlab) dm::esp32::ci_start(ci);
     }
     if (changes & dm::Settings::DISPLAY) dm::esp32::display_configure(s.brightness, s.sleep_minutes);
+    if (changes & dm::Settings::LANGUAGE) {
+      app.relocalize();
+      pc.language_changed();
+    }
   };
 
   ESP_LOGI(TAG, "Desk Monitor %s started (last reset: %s)", esp_app_get_description()->version, reset_reason());

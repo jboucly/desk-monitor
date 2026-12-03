@@ -19,67 +19,72 @@
       <section class="card" id="status-card">
         <div class="status">
           <span class="dot" id="dot"></span>
-          <strong id="status">Connexion…</strong>
+          <strong id="status" data-i18n="connecting"></strong>
         </div>
         <p class="muted" id="message"></p>
 
         <div id="pair-start" hidden>
-          <p>Cet ordinateur n’est pas encore appairé avec l’écran.</p>
-          <button class="primary" id="pair-button">Appairer cet ordinateur</button>
+          <p data-i18n="not_paired"></p>
+          <button class="primary" id="pair-button" data-i18n="pair"></button>
         </div>
 
         <form id="pair-form" hidden>
-          <p>Saisis le code affiché sur l’écran.</p>
+          <p data-i18n="enter_code"></p>
           <div class="row">
             <input id="code" inputmode="numeric" autocomplete="off" maxlength="6" placeholder="123456" />
-            <button class="primary" type="submit">Valider</button>
+            <button class="primary" type="submit" data-i18n="submit"></button>
           </div>
         </form>
 
-        <button class="wide" id="editor-button" disabled>Ouvrir l’éditeur de l’écran</button>
+        <button class="wide" id="editor-button" disabled data-i18n="open_editor"></button>
       </section>
 
       <section class="card">
-        <h2>Adresse de l’écran</h2>
+        <h2 data-i18n="address_title"></h2>
         <form class="row" id="host-form">
-          <input id="host-input" placeholder="Automatique (desk-monitor.local)" autocomplete="off" />
-          <button type="submit">Appliquer</button>
+          <input id="host-input" data-i18n-placeholder="address_placeholder" autocomplete="off" />
+          <button type="submit" data-i18n="apply"></button>
         </form>
-        <p class="hint">Vide = automatique. Une adresse IP marche aussi, et <code>localhost:8081</code> pour le simulateur.</p>
+        <p class="hint" data-i18n-html="address_hint"></p>
       </section>
 
       <section class="card">
         <h2>Claude Code</h2>
         <label class="check">
           <input type="checkbox" id="claude-hooks" />
-          Sessions et autorisations sur l’écran
+          <span data-i18n="claude_hooks"></span>
         </label>
-        <p class="hint">
-          Ajoute des hooks à <code>~/.claude/settings.json</code>. Les demandes d’autorisation réveillent l’écran, et tu
-          y réponds directement.
-        </p>
+        <p class="hint" data-i18n-html="claude_hooks_hint"></p>
         <label class="check">
           <input type="checkbox" id="claude-statusline" />
-          Limites du forfait depuis la status line
+          <span data-i18n="claude_statusline"></span>
         </label>
-        <p class="hint">Pour le terminal : ta status line actuelle reste affichée. Sinon, les limites viennent de l’app Claude.</p>
+        <p class="hint" data-i18n="claude_statusline_hint"></p>
         <p class="muted" id="claude-message"></p>
       </section>
 
       <section class="card" id="accessibility-card" hidden>
-        <h2>Raccourcis clavier</h2>
-        <p class="muted">macOS doit autoriser Desk Monitor à simuler des touches.</p>
-        <button id="accessibility-button">Ouvrir l’autorisation Accessibilité</button>
+        <h2 data-i18n="shortcuts_title"></h2>
+        <p class="muted" data-i18n="shortcuts_hint"></p>
+        <button id="accessibility-button" data-i18n="accessibility"></button>
       </section>
 
       <section class="card">
+        <div class="row">
+          <label for="language" data-i18n="language"></label>
+          <select id="language">
+            <option value="fr">Français</option>
+            <option value="en">English</option>
+          </select>
+        </div>
         <label class="check">
           <input type="checkbox" id="autostart" />
-          Lancer au démarrage de l’ordinateur
+          <span data-i18n="autostart"></span>
         </label>
-        <button class="ghost" id="forget-button" hidden>Oublier l’appairage</button>
+        <button class="ghost" id="forget-button" hidden data-i18n="forget"></button>
       </section>
     </main>
+    <script src="i18n.js"></script>
     <script src="main.js"></script>
   </body>
 </html>

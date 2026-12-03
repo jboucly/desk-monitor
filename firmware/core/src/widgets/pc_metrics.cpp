@@ -17,15 +17,15 @@ struct Row {
 };
 
 /**
- * @description Throughput in French units (o/s, Ko/s, Mo/s).
+ * @description Throughput in the units of the language (o/s, Ko/s, Mo/s in French; B/s, kB/s, MB/s).
  */
 constexpr double GIB = 1024.0 * 1024.0 * 1024.0;
 
 std::string format_rate(double bytes_per_s) {
   if (std::isnan(bytes_per_s)) return "—";
-  if (bytes_per_s < 1000) return util::format_number(bytes_per_s, 0) + " o/s";
-  if (bytes_per_s < 1000 * 1000) return util::format_number(bytes_per_s / 1000, 0) + " Ko/s";
-  return util::format_number(bytes_per_s / 1e6, bytes_per_s < 1e7 ? 1 : 0) + " Mo/s";
+  if (bytes_per_s < 1000) return util::format_number(bytes_per_s, 0) + tr(Str::unit_bytes_per_s);
+  if (bytes_per_s < 1000 * 1000) return util::format_number(bytes_per_s / 1000, 0) + tr(Str::unit_kilobytes_per_s);
+  return util::format_number(bytes_per_s / 1e6, bytes_per_s < 1e7 ? 1 : 0) + tr(Str::unit_megabytes_per_s);
 }
 
 class PcMetrics : public Widget {
@@ -50,7 +50,7 @@ class PcMetrics : public Widget {
     lv_obj_set_flex_grow(title_, 1);
     theme::single_line(title_);
 
-    offline_ = theme::make_label(root, &dm_font_14, theme::text3(), "PC déconnecté");
+    offline_ = theme::make_label(root, &dm_font_14, theme::text3(), tr(Str::pc_disconnected));
     lv_obj_set_flex_grow(offline_, 1);
 
     rows_[0] = make_row("CPU");
@@ -117,7 +117,7 @@ class PcMetrics : public Widget {
                      LV_ANIM_OFF);
     lv_obj_set_style_bg_color(row.bar, theme::level(valid ? percent : NAN, 80, 92, theme::accent()),
                               LV_PART_INDICATOR);
-    std::string text = valid ? util::format_number(percent, 0) + " %" : "—";
+    std::string text = util::format_percent(percent, 0);
     if (valid && !compact_ && !detail.empty()) text = detail + "   " + text;
     lv_label_set_text(row.value, text.c_str());
   }
@@ -139,7 +139,7 @@ class PcMetrics : public Widget {
     std::string ram_detail;
     if (!std::isnan(used) && !std::isnan(total))
       // Binary gigabytes, as the operating systems show them
-      ram_detail = util::format_number(used / GIB, 1) + " / " + util::format_number(total / GIB, 0) + " Go";
+      ram_detail = util::format_number(used / GIB, 1) + " / " + util::format_number(total / GIB, 0) + tr(Str::unit_gigabytes);
     set_row(rows_[1], json::num(m, "ram", NAN), ram_detail);
 
     // GPU: hidden when the companion cannot read it

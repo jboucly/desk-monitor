@@ -157,7 +157,7 @@ export interface Settings {
   ha: { url: string; token?: string; has_token?: boolean };
   weather: { lat: number; lon: number; name: string };
   time: { timezone: string };
-  display: { brightness: number; sleep_minutes: number };
+  display: { brightness: number; sleep_minutes: number; language: 'fr' | 'en' };
   security: { pin?: string; has_pin?: boolean; clear_pin?: boolean };
   pc: { name: string; paired?: boolean; forget?: boolean };
   /**

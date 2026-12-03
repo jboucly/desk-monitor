@@ -10,7 +10,7 @@ Thanks for your interest! Issues and pull requests are welcome, in English or Fr
 
 ## Conventions
 
-- Code, comments and commit messages are in English. The UI text (screen and editor) is in French.
+- Code, comments and commit messages are in English. The UI text exists in French and English: add every new text in both languages, in `protocol/i18n/screen.json` for the screen (then `node firmware/tools/gen_i18n.mjs`), in `web/src/i18n/fr.ts` and `en.ts` for the editor, and with `tr!` or `companion/ui/i18n.js` for the companion.
 - Commit messages follow [Conventional Commits](https://www.conventionalcommits.org): `feat(companion): …`, `fix(sim): …`.
 - An icon used anywhere must be declared in `protocol/icons.json`, then regenerate the fonts with `node firmware/tools/gen_assets.mjs`.
 - A 3D printer model is added to `protocol/printers.json` (with its driver), then the tables are regenerated with `node firmware/tools/gen_printers.mjs`. Mark it `"tested": true` only once checked on a real printer.

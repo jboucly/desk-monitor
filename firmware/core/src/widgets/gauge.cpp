@@ -17,16 +17,16 @@ namespace {
  */
 struct PcMetric {
   const char *key;
-  const char *label;
+  Str label;
   const char *unit;
   double warn, crit;
 };
 
 const PcMetric PC_METRICS[] = {
-    {"cpu", "Processeur", "%", 75, 90},     {"ram", "Mémoire", "%", 80, 92},
-    {"gpu", "GPU", "%", 80, 95},            {"vram", "Mémoire GPU", "%", 80, 95},
-    {"disk", "Disque", "%", 85, 95},        {"cpu_temp", "Temp. CPU", "°C", 75, 90},
-    {"gpu_temp", "Temp. GPU", "°C", 75, 88},
+    {"cpu", Str::metric_cpu, "%", 75, 90},           {"ram", Str::metric_ram, "%", 80, 92},
+    {"gpu", Str::metric_gpu, "%", 80, 95},           {"vram", Str::metric_vram, "%", 80, 95},
+    {"disk", Str::metric_disk, "%", 85, 95},         {"cpu_temp", Str::metric_cpu_temp, "°C", 75, 90},
+    {"gpu_temp", Str::metric_gpu_temp, "°C", 75, 88},
 };
 
 const PcMetric &find_pc_metric(const char *key) {
@@ -85,7 +85,7 @@ class Gauge : public Widget {
     theme::single_line(name_);
     lv_obj_align(name_, LV_ALIGN_BOTTOM_MID, 0, 0);
     if (pc_metric_) {
-      lv_label_set_text(name_, json::str(spec.props, "name", pc_metric_->label));
+      lv_label_set_text(name_, json::str(spec.props, "name", tr(pc_metric_->label)));
       show(NAN, pc_metric_->unit);
       ctx.bus.subscribe("pc", [this](const cJSON *metrics) {
         show(json::num(metrics, pc_metric_->key, NAN), pc_metric_->unit);

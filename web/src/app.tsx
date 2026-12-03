@@ -1,4 +1,4 @@
-// Editor shell: tabs (Pages / Réglages / Système), layout loading and saving, toasts.
+// Editor shell: tabs (Pages / Settings / System), layout loading and saving, toasts, language.
 import { useEffect, useState } from 'preact/hooks';
 
 import { ApiError, api, setPin } from './api';
@@ -10,6 +10,7 @@ import { Preview } from './components/Preview';
 import { SettingsView } from './components/SettingsView';
 import { Sidebar } from './components/Sidebar';
 import { SystemView } from './components/SystemView';
+import { onLanguageChange, setLanguage, t } from './i18n';
 import type { HaEntity, Layout, Widget, WidgetType } from './types';
 
 type Tab = 'pages' | 'settings' | 'system';
@@ -27,6 +28,8 @@ export function App() {
   const [adding, setAdding] = useState<{ x: number; y: number } | null>(null);
   const [toast, setToast] = useState<{ text: string; error: boolean } | null>(null);
   const [loaded, setLoaded] = useState(false);
+  // Bumped on every language change, so that the whole editor renders again
+  const [, setLanguageVersion] = useState(0);
 
   const dirty = loaded && JSON.stringify(layout) !== saved;
   const page = layout.pages[Math.min(pageIndex, layout.pages.length - 1)];
@@ -40,16 +43,20 @@ export function App() {
   // A 401 means a PIN is set: ask for it, then let the user retry
   const fail = async (e: unknown) => {
     if (e instanceof ApiError && e.status === 401) {
-      const pin = await askText('Code PIN de l’écran :', { secret: true });
+      const pin = await askText(t('app.pin_prompt'), { secret: true });
       if (pin !== null) {
         setPin(pin);
-        return notify('PIN mémorisé pour cet onglet, réessaie.');
+        return notify(t('app.pin_saved'));
       }
     }
     notify(e instanceof Error ? e.message : String(e), true);
   };
 
+  useEffect(() => onLanguageChange(() => setLanguageVersion((v) => v + 1)), []);
+
   useEffect(() => {
+    // The screen's language, also used by the editor
+    api.getSettings().then((s) => setLanguage(s.display.language), () => {});
     api.getLayout().then(
       (l) => {
         // "id" and "props" are optional in layout.json, the editor relies on both
@@ -96,7 +103,7 @@ export function App() {
       }
     }
     setAdding(null);
-    if (!w) return notify('La page est pleine', true);
+    if (!w) return notify(t('app.page_full'), true);
     updatePage((ws) => [...ws, w!]);
     setSelected(w.id);
   };
@@ -105,7 +112,7 @@ export function App() {
     try {
       await api.putLayout(layout);
       setSaved(JSON.stringify(layout));
-      notify('Layout envoyé à l’écran');
+      notify(t('app.layout_sent'));
     } catch (e) {
       fail(e);
     }
@@ -121,9 +128,9 @@ export function App() {
         <nav class="tabs">
           {(
             [
-              ['pages', 'Pages'],
-              ['settings', 'Réglages'],
-              ['system', 'Système'],
+              ['pages', t('app.tab_pages')],
+              ['settings', t('app.tab_settings')],
+              ['system', t('app.tab_system')],
             ] as [Tab, string][]
           ).map(([key, label]) => (
             <button key={key} class={tab === key ? 'active' : ''} onClick={() => setTab(key)}>
@@ -133,12 +140,12 @@ export function App() {
         </nav>
         {tab === 'pages' && (
           <div class="save">
-            {dirty && <span class="muted">Modifications non envoyées</span>}
+            {dirty && <span class="muted">{t('app.unsent')}</span>}
             <button class="ghost" disabled={!dirty} onClick={() => setLayout(JSON.parse(saved))}>
-              Annuler
+              {t('common.cancel')}
             </button>
             <button class="primary" disabled={!dirty} onClick={save}>
-              Envoyer à l’écran
+              {t('app.send')}
             </button>
           </div>
         )}
@@ -164,30 +171,30 @@ export function App() {
               onChange={updateWidget}
               onAddAt={(x, y) => setAdding({ x, y })}
             />
-            <p class="muted small">Glisse un widget pour le déplacer, tire son coin pour le redimensionner, clique sur + pour en ajouter.</p>
+            <p class="muted small">{t('app.stage_hint')}</p>
           </section>
           <aside class="side">
             {widget ? (
               <Inspector widget={widget} page={page} entities={entities} onChange={updateWidget} onDelete={() => deleteWidget(widget.id)} />
             ) : (
-              <p class="muted">Sélectionne un widget pour modifier ses propriétés.</p>
+              <p class="muted">{t('app.select_hint')}</p>
             )}
           </aside>
         </main>
       )}
-      {tab === 'settings' && <SettingsView onError={(m) => fail(new ApiError(m === 'PIN incorrect' ? 401 : 0, m))} onSaved={notify} />}
-      {tab === 'system' && <SystemView onError={(m) => fail(new ApiError(m === 'PIN incorrect' ? 401 : 0, m))} onSaved={notify} />}
+      {tab === 'settings' && <SettingsView onError={fail} onSaved={notify} />}
+      {tab === 'system' && <SystemView onError={fail} onSaved={notify} />}
 
       {adding && (
         <div class="modal" onClick={() => setAdding(null)}>
           <div class="modal-body" onClick={(e) => e.stopPropagation()}>
-            <h3>Ajouter un widget</h3>
+            <h3>{t('app.add_widget')}</h3>
             <div class="catalog">
               {(Object.keys(CATALOG) as WidgetType[]).map((type) => (
                 <button key={type} disabled={!CATALOG[type].available} onClick={() => addWidget(type)}>
                   <Icon name={CATALOG[type].icon} size={28} />
-                  <span>{CATALOG[type].label}</span>
-                  {!CATALOG[type].available && <small>bientôt</small>}
+                  <span>{t(CATALOG[type].label)}</span>
+                  {!CATALOG[type].available && <small>{t('app.soon')}</small>}
                 </button>
               ))}
             </div>

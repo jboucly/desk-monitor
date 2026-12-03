@@ -43,7 +43,10 @@ writeFileSync(
  * @description Protocol driver of a family of printers.
  */
 export interface PrinterDriver {
-  label: string;
+  /**
+   * @description Name of the driver in each language of the editor.
+   */
+  label: Record<'fr' | 'en', string>;
   port: number;
   caps: string[];
 }

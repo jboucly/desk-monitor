@@ -64,6 +64,7 @@ cJSON *to_json(const SettingsData &d, bool with_secrets) {
   cJSON *display = cJSON_AddObjectToObject(root, "display");
   cJSON_AddNumberToObject(display, "brightness", d.brightness);
   cJSON_AddNumberToObject(display, "sleep_minutes", d.sleep_minutes);
+  cJSON_AddStringToObject(display, "language", d.language.c_str());
   cJSON *security = cJSON_AddObjectToObject(root, "security");
   cJSON *pc = cJSON_AddObjectToObject(root, "pc");
   cJSON_AddStringToObject(pc, "name", d.pc_name.c_str());
@@ -120,6 +121,7 @@ unsigned merge(const cJSON *root, SettingsData &d, bool from_file) {
   const cJSON *display = json::get(root, "display");
   if (merge_num(display, "brightness", d.brightness)) changes |= Settings::DISPLAY;
   if (merge_num(display, "sleep_minutes", d.sleep_minutes)) changes |= Settings::DISPLAY;
+  if (merge_str(display, "language", d.language)) changes |= Settings::LANGUAGE;
   // The PIN can be cleared from the API with "clear_pin": true, never with an empty string
   const cJSON *security = json::get(root, "security");
   if (from_file) {
@@ -177,6 +179,10 @@ void Settings::load() {
   auto text = storage_.read(FILE_NAME);
   if (!text) return;
   if (auto root = json::parse(*text)) merge(root.get(), data_, true);
+  // A file from a newer firmware may name a language this one does not have
+  i18n::Lang lang = i18n::default_language();
+  if (!i18n::parse(data_.language, lang)) data_.language = i18n::code(lang);
+  i18n::set_language(lang);
 }
 
 SettingsData Settings::get() {
@@ -192,7 +198,7 @@ std::string Settings::to_public_json() {
 bool Settings::update(const std::string &body, std::string &error) {
   auto root = json::parse(body);
   if (!cJSON_IsObject(root.get())) {
-    error = "JSON invalide";
+    error = tr(Str::settings_err_json);
     return false;
   }
   unsigned changes;
@@ -201,24 +207,29 @@ bool Settings::update(const std::string &body, std::string &error) {
     SettingsData next = data_;
     changes = merge(root.get(), next, false);
     if (next.brightness < 5 || next.brightness > 100) {
-      error = "luminosité hors limites (5 à 100 %)";
+      error = tr(Str::settings_err_brightness);
       return false;
     }
     if (std::fabs(next.weather_lat) > 90 || std::fabs(next.weather_lon) > 180) {
-      error = "coordonnées météo invalides";
+      error = tr(Str::settings_err_coordinates);
       return false;
     }
     if (!next.printer_model.empty() && !find_printer_model(next.printer_model)) {
-      error = "modèle d'imprimante inconnu";
+      error = tr(Str::settings_err_printer_model);
       return false;
     }
     if (next.printer_port < 0 || next.printer_port > 65535) {
-      error = "port de l'imprimante invalide";
+      error = tr(Str::settings_err_printer_port);
       return false;
     }
     if (!next.ci_gitlab_url.empty() && next.ci_gitlab_url.rfind("https://", 0) != 0 &&
         next.ci_gitlab_url.rfind("http://", 0) != 0) {
-      error = "adresse GitLab invalide (https://…)";
+      error = tr(Str::settings_err_gitlab_url);
+      return false;
+    }
+    i18n::Lang lang;
+    if (!i18n::parse(next.language, lang)) {
+      error = tr(Str::settings_err_language);
       return false;
     }
     // Spaces typed around the address would break the URL
@@ -226,6 +237,8 @@ bool Settings::update(const std::string &body, std::string &error) {
     while (!next.printer_host.empty() && isspace(static_cast<unsigned char>(next.printer_host.front()))) next.printer_host.erase(0, 1);
     data_ = next;
     save_locked();
+    // Strings built from now on use the new language; on_change rebuilds what is shown
+    if (changes & LANGUAGE) i18n::set_language(lang);
   }
   if (changes && on_change) on_change(changes);
   return true;

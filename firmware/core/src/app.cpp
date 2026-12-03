@@ -7,6 +7,7 @@
 #include <cstring>
 #include <ctime>
 
+#include "dm/i18n.h"
 #include "dm/theme.h"
 #include "widgets/common.h"
 
@@ -36,7 +37,7 @@ class Placeholder : public Widget {
     lv_obj_set_flex_flow(root, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_flex_align(root, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     theme::make_icon(root, &dm_icons_24, "alert-circle-outline", theme::text3());
-    theme::make_label(root, &dm_font_14, theme::text3(), "Non pris en charge");
+    theme::make_label(root, &dm_font_14, theme::text3(), tr(Str::common_unsupported));
   }
 };
 
@@ -100,13 +101,23 @@ bool App::set_layout(const std::string &text, std::string &error) {
   auto layout = Layout::parse(text, error);
   if (!layout) return false;
   if (!storage_.write(LAYOUT_FILE, layout->source())) {
-    error = "impossible d'enregistrer le layout";
+    error = tr(Str::layout_err_save);
     return false;
   }
   std::lock_guard<std::mutex> lock(mutex_);
   current_json_ = layout->source();
   pending_ = std::move(layout);
   return true;
+}
+
+void App::relocalize() {
+  std::string error;
+  std::string json = layout_json();
+  auto layout = Layout::parse(json, error);
+  if (!layout) return;
+  std::lock_guard<std::mutex> lock(mutex_);
+  // A layout set meanwhile is newer: it rebuilds in the new language anyway
+  if (!pending_) pending_ = std::move(layout);
 }
 
 std::string App::layout_json() {
@@ -411,7 +422,7 @@ void App::open_claude_ask(const cJSON *ask, int position, int count) {
   lv_obj_set_flex_align(head, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
   lv_obj_set_style_pad_column(head, 10, 0);
   theme::make_icon(head, &dm_icons_32, "shield-alert-outline", theme::warn());
-  lv_obj_t *title = theme::make_label(head, &dm_font_20, theme::text(), "Claude demande l'accord");
+  lv_obj_t *title = theme::make_label(head, &dm_font_20, theme::text(), tr(Str::claude_ask_title));
   lv_obj_set_flex_grow(title, 1);
   theme::single_line(title);
   if (count > 1) {
@@ -424,7 +435,7 @@ void App::open_claude_ask(const cJSON *ask, int position, int count) {
   lv_obj_set_width(project, lv_pct(100));
   theme::single_line(project);
 
-  lv_obj_t *tool = theme::make_label(panel, &dm_font_28, theme::accent(), json::str(ask, "tool", "Outil"));
+  lv_obj_t *tool = theme::make_label(panel, &dm_font_28, theme::accent(), json::str(ask, "tool", tr(Str::claude_tool)));
   lv_obj_set_width(tool, lv_pct(100));
   theme::single_line(tool);
 
@@ -460,13 +471,13 @@ void App::open_claude_ask(const cJSON *ask, int position, int count) {
               : +[](lv_event_t *e) { static_cast<App *>(lv_event_get_user_data(e))->answer_claude_ask(false); };
     lv_obj_add_event_cb(button, on_click, LV_EVENT_CLICKED, this);
   };
-  make_button("Refuser", "close", theme::track(), theme::crit(), false);
-  make_button("Autoriser", "check", theme::accent(), lv_color_white(), true);
+  make_button(tr(Str::claude_deny), "close", theme::track(), theme::crit(), false);
+  make_button(tr(Str::claude_allow), "check", theme::accent(), lv_color_white(), true);
 }
 
 void App::answer_claude_ask(bool allow) {
   const std::string id = claude_ask_id_;
-  if (!services_.pc_claude_answer || !services_.pc_claude_answer(id, allow ? "allow" : "deny")) toast("PC non connecté");
+  if (!services_.pc_claude_answer || !services_.pc_claude_answer(id, allow ? "allow" : "deny")) toast(tr(Str::pc_not_connected));
   // Answered: only this approval leaves the queue, the next one shows right away
   claude_dismissed_.insert(id);
   sheet_on_close_ = nullptr;
@@ -483,14 +494,14 @@ void App::show_pairing_code(const char *code, const char *pc_name) {
   lv_obj_set_style_pad_row(panel, 6, 0);
 
   theme::make_icon(panel, &dm_icons_32, "laptop", theme::accent());
-  theme::make_label(panel, &dm_font_20, theme::text(), "Appairage du PC");
+  theme::make_label(panel, &dm_font_20, theme::text(), tr(Str::pair_title));
   lv_obj_t *who = theme::make_label(panel, &dm_font_14, theme::text2(), *pc_name ? pc_name : "PC");
   lv_obj_set_width(who, lv_pct(100));
   lv_obj_set_style_text_align(who, LV_TEXT_ALIGN_CENTER, 0);
   theme::single_line(who);
   lv_obj_t *digits = theme::make_label(panel, &dm_font_72, theme::text(), code);
   lv_obj_set_style_text_letter_space(digits, 4, 0);
-  theme::make_label(panel, &dm_font_14, theme::text2(), "Saisis ce code dans l'app Desk Monitor");
+  theme::make_label(panel, &dm_font_14, theme::text2(), tr(Str::pair_hint));
 }
 
 void App::update_setup_banner(const cJSON *wifi) {
@@ -517,13 +528,13 @@ void App::update_setup_banner(const cJSON *wifi) {
     lv_obj_set_flex_flow(setup_, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_flex_align(setup_, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     theme::make_icon(setup_, &dm_icons_48, "wifi", theme::accent());
-    theme::make_label(setup_, &dm_font_28, theme::text(), "Configuration");
+    theme::make_label(setup_, &dm_font_28, theme::text(), tr(Str::setup_title));
   } else {
     lv_obj_remove_flag(setup_, LV_OBJ_FLAG_HIDDEN);
     while (lv_obj_get_child_count(setup_) > 2) lv_obj_delete(lv_obj_get_child(setup_, 2));
   }
-  const std::string step1 = std::string("1. Connecte-toi au Wi-Fi « ") + ap + " »";
-  const std::string step2 = std::string("2. Ouvre http://") + json::str(wifi, "ap_ip", "192.168.4.1");
+  const std::string step1 = trf(Str::setup_step_wifi, ap);
+  const std::string step2 = trf(Str::setup_step_open, json::str(wifi, "ap_ip", "192.168.4.1"));
   for (const std::string &line : {step1, step2}) {
     lv_obj_t *label = theme::make_label(setup_, &dm_font_16, theme::text2(), line.c_str());
     lv_obj_set_width(label, lv_pct(100));

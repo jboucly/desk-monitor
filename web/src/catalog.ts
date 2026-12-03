@@ -1,12 +1,16 @@
 // Widget catalog: labels, default sizes and props, and grid helpers.
 import type { Layout, Page, Props, ThemeStyle, Widget, WidgetType } from './types';
 import { GRID } from './types';
+import { t, type TextKey } from './i18n';
 
 /**
  * @description Editor metadata of a widget type.
  */
 export interface WidgetInfo {
-  label: string;
+  /**
+   * @description Text key of the type's name, shown with t().
+   */
+  label: TextKey;
   icon: string;
   w: number;
   h: number;
@@ -18,64 +22,64 @@ export interface WidgetInfo {
 }
 
 export const CATALOG: Record<WidgetType, WidgetInfo> = {
-  clock: { label: 'Horloge', icon: 'clock-outline', w: 4, h: 2, available: true, defaults: () => ({ show_date: true }) },
-  weather: { label: 'Météo', icon: 'weather-partly-cloudy', w: 2, h: 2, available: true, defaults: () => ({ mode: 'current' }) },
-  ha_light: { label: 'Lumière HA', icon: 'lightbulb', w: 1, h: 1, available: true, defaults: () => ({ entity: '' }) },
-  ha_toggle: { label: 'Interrupteur HA', icon: 'toggle-switch', w: 1, h: 1, available: true, defaults: () => ({ entity: '' }) },
-  ha_sensor: { label: 'Capteur HA', icon: 'thermometer', w: 2, h: 1, available: true, defaults: () => ({ entity: '', decimals: 1 }) },
-  ha_gauge: { label: 'Jauge HA', icon: 'gauge', w: 2, h: 2, available: true, defaults: () => ({ entity: '', min: 0, max: 100, unit: '%' }) },
-  ha_climate: { label: 'Chauffage HA', icon: 'thermostat', w: 2, h: 2, available: true, defaults: () => ({ entity: '' }) },
-  ha_cover: { label: 'Volet HA', icon: 'window-shutter', w: 2, h: 1, available: true, defaults: () => ({ entity: '' }) },
-  ha_slider: { label: 'Curseur HA', icon: 'tune-variant', w: 2, h: 1, available: true, defaults: () => ({ entity: '' }) },
-  ha_select: { label: 'Liste de choix HA', icon: 'format-list-bulleted', w: 2, h: 1, available: true, defaults: () => ({ entity: '' }) },
+  clock: { label: 'widget.clock', icon: 'clock-outline', w: 4, h: 2, available: true, defaults: () => ({ show_date: true }) },
+  weather: { label: 'widget.weather', icon: 'weather-partly-cloudy', w: 2, h: 2, available: true, defaults: () => ({ mode: 'current' }) },
+  ha_light: { label: 'widget.ha_light', icon: 'lightbulb', w: 1, h: 1, available: true, defaults: () => ({ entity: '' }) },
+  ha_toggle: { label: 'widget.ha_toggle', icon: 'toggle-switch', w: 1, h: 1, available: true, defaults: () => ({ entity: '' }) },
+  ha_sensor: { label: 'widget.ha_sensor', icon: 'thermometer', w: 2, h: 1, available: true, defaults: () => ({ entity: '', decimals: 1 }) },
+  ha_gauge: { label: 'widget.ha_gauge', icon: 'gauge', w: 2, h: 2, available: true, defaults: () => ({ entity: '', min: 0, max: 100, unit: '%' }) },
+  ha_climate: { label: 'widget.ha_climate', icon: 'thermostat', w: 2, h: 2, available: true, defaults: () => ({ entity: '' }) },
+  ha_cover: { label: 'widget.ha_cover', icon: 'window-shutter', w: 2, h: 1, available: true, defaults: () => ({ entity: '' }) },
+  ha_slider: { label: 'widget.ha_slider', icon: 'tune-variant', w: 2, h: 1, available: true, defaults: () => ({ entity: '' }) },
+  ha_select: { label: 'widget.ha_select', icon: 'format-list-bulleted', w: 2, h: 1, available: true, defaults: () => ({ entity: '' }) },
   ha_list: {
-    label: 'Liste d’entités HA',
+    label: 'widget.ha_list',
     icon: 'server',
     w: 4,
     h: 2,
     available: true,
     defaults: () => ({ name: 'Services', mode: 'badges', items: [{ entity: '' }] }),
   },
-  ha_history: { label: 'Historique HA', icon: 'chart-line', w: 2, h: 2, available: true, defaults: () => ({ entity: '', hours: 24 }) },
-  ha_alarm: { label: 'Alarme / serrure HA', icon: 'shield-home', w: 2, h: 1, available: true, defaults: () => ({ entity: '' }) },
+  ha_history: { label: 'widget.ha_history', icon: 'chart-line', w: 2, h: 2, available: true, defaults: () => ({ entity: '', hours: 24 }) },
+  ha_alarm: { label: 'widget.ha_alarm', icon: 'shield-home', w: 2, h: 1, available: true, defaults: () => ({ entity: '' }) },
   shortcut: {
-    label: 'Raccourci',
+    label: 'widget.shortcut',
     icon: 'rocket-launch',
     w: 1,
     h: 1,
     available: true,
-    defaults: () => ({ name: 'Raccourci', icon: 'application', action: { kind: 'launch', target: '' } }),
+    defaults: () => ({ name: t('widget.shortcut'), icon: 'application', action: { kind: 'launch', target: '' } }),
   },
-  pc_metrics: { label: 'Métriques PC', icon: 'desktop-tower', w: 4, h: 2, available: true, defaults: () => ({}) },
-  pc_gauge: { label: 'Jauge PC', icon: 'cpu-64-bit', w: 2, h: 2, available: true, defaults: () => ({ metric: 'cpu' }) },
-  media: { label: 'Musique', icon: 'music', w: 4, h: 2, available: true, defaults: () => ({}) },
-  claude_sessions: { label: 'Sessions Claude', icon: 'creation', w: 4, h: 2, available: true, defaults: () => ({}) },
-  claude_usage: { label: 'Tokens Claude', icon: 'chart-bar', w: 2, h: 2, available: true, defaults: () => ({}) },
-  claude_limits: { label: 'Limites Claude', icon: 'timer-sand', w: 2, h: 2, available: true, defaults: () => ({}) },
-  printer: { label: 'Imprimante 3D', icon: 'printer-3d', w: 2, h: 2, available: true, defaults: () => ({}) },
-  ci_pipelines: { label: 'Pipelines CI', icon: 'source-branch', w: 4, h: 2, available: true, defaults: () => ({}) },
+  pc_metrics: { label: 'widget.pc_metrics', icon: 'desktop-tower', w: 4, h: 2, available: true, defaults: () => ({}) },
+  pc_gauge: { label: 'widget.pc_gauge', icon: 'cpu-64-bit', w: 2, h: 2, available: true, defaults: () => ({ metric: 'cpu' }) },
+  media: { label: 'widget.media', icon: 'music', w: 4, h: 2, available: true, defaults: () => ({}) },
+  claude_sessions: { label: 'widget.claude_sessions', icon: 'creation', w: 4, h: 2, available: true, defaults: () => ({}) },
+  claude_usage: { label: 'widget.claude_usage', icon: 'chart-bar', w: 2, h: 2, available: true, defaults: () => ({}) },
+  claude_limits: { label: 'widget.claude_limits', icon: 'timer-sand', w: 2, h: 2, available: true, defaults: () => ({}) },
+  printer: { label: 'widget.printer', icon: 'printer-3d', w: 2, h: 2, available: true, defaults: () => ({}) },
+  ci_pipelines: { label: 'widget.ci_pipelines', icon: 'source-branch', w: 4, h: 2, available: true, defaults: () => ({}) },
 };
 
 /**
- * @description Metrics of the PC companion a pc_gauge can show (same list as the firmware).
+ * @description Metrics of the PC companion a pc_gauge can show (same list as the firmware), with text keys.
  */
-export const PC_METRICS: Record<string, { label: string; unit: string }> = {
-  cpu: { label: 'Processeur', unit: '%' },
-  ram: { label: 'Mémoire', unit: '%' },
-  gpu: { label: 'GPU', unit: '%' },
-  vram: { label: 'Mémoire GPU', unit: '%' },
-  disk: { label: 'Disque', unit: '%' },
-  cpu_temp: { label: 'Temp. CPU', unit: '°C' },
-  gpu_temp: { label: 'Temp. GPU', unit: '°C' },
+export const PC_METRICS: Record<string, { label: TextKey; unit: string }> = {
+  cpu: { label: 'metric.cpu', unit: '%' },
+  ram: { label: 'metric.ram', unit: '%' },
+  gpu: { label: 'metric.gpu', unit: '%' },
+  vram: { label: 'metric.vram', unit: '%' },
+  disk: { label: 'metric.disk', unit: '%' },
+  cpu_temp: { label: 'metric.cpu_temp', unit: '°C' },
+  gpu_temp: { label: 'metric.gpu_temp', unit: '°C' },
 };
 
 /**
- * @description Card styles offered in the editor, fastest first.
+ * @description Card styles offered in the editor (text keys), fastest first.
  */
-export const STYLES: Record<ThemeStyle, string> = {
-  flat: 'Sombre opaque (rapide)',
-  frozen: 'Verre figé',
-  glass: 'Verre translucide (lent)',
+export const STYLES: Record<ThemeStyle, TextKey> = {
+  flat: 'style.flat',
+  frozen: 'style.frozen',
+  glass: 'style.glass',
 };
 
 /**
@@ -84,31 +88,31 @@ export const STYLES: Record<ThemeStyle, string> = {
 export const FLAT_BACKGROUND = 'linear-gradient(#151926, #0b0d13)';
 
 /**
- * @description Wallpaper presets with a CSS approximation of the device rendering.
+ * @description Wallpaper presets (text key) with a CSS approximation of the device rendering.
  */
-export const WALLPAPERS: Record<string, { label: string; css: (accent: string, accent2: string) => string }> = {
+export const WALLPAPERS: Record<string, { label: TextKey; css: (accent: string, accent2: string) => string }> = {
   aurora: {
-    label: 'Aurore',
+    label: 'wallpaper.aurora',
     css: (a, b) =>
       `radial-gradient(75% 75% at 10% 5%, ${a}8c, transparent 70%), radial-gradient(70% 70% at 100% 50%, ${b}73, transparent 70%), radial-gradient(65% 65% at 25% 105%, #2dd4bf66, transparent 70%), #070a14`,
   },
   nebula: {
-    label: 'Nébuleuse',
+    label: 'wallpaper.nebula',
     css: (a, b) =>
       `radial-gradient(70% 70% at 85% 5%, #e879f98c, transparent 70%), radial-gradient(70% 70% at 5% 55%, ${b}73, transparent 70%), radial-gradient(65% 65% at 70% 105%, ${a}66, transparent 70%), #0a0614`,
   },
   ocean: {
-    label: 'Océan',
+    label: 'wallpaper.ocean',
     css: () =>
       `radial-gradient(75% 75% at 15% 0%, #22d3ee80, transparent 70%), radial-gradient(70% 70% at 95% 60%, #3b82f673, transparent 70%), radial-gradient(60% 60% at 20% 105%, #14b8a659, transparent 70%), #030e18`,
   },
   sunset: {
-    label: 'Coucher de soleil',
+    label: 'wallpaper.sunset',
     css: (_a, b) =>
       `radial-gradient(75% 75% at 0% 10%, #fb923c80, transparent 70%), radial-gradient(70% 70% at 100% 35%, #f472b673, transparent 70%), radial-gradient(70% 70% at 50% 110%, ${b}66, transparent 70%), #120709`,
   },
   midnight: {
-    label: 'Minuit',
+    label: 'wallpaper.midnight',
     css: (a, b) => `radial-gradient(80% 80% at 20% 0%, ${a}47, transparent 70%), radial-gradient(80% 80% at 95% 100%, ${b}38, transparent 70%), #05070d`,
   },
 };

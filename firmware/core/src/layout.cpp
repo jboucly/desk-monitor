@@ -5,6 +5,7 @@
 #include <cstring>
 #include <vector>
 
+#include "dm/i18n.h"
 #include "dm/rules.h"
 
 namespace dm {
@@ -58,14 +59,14 @@ std::string check_action(const cJSON *action, bool tile) {
   bool known = false;
   for (const char *k : ACTION_KINDS) known |= strcmp(kind, k) == 0;
   if (tile) for (const char *k : {"toggle", "more_info", "none"}) known |= strcmp(kind, k) == 0;
-  if (!known) return std::string("action inconnue \"") + kind + "\"";
+  if (!known) return trf(Str::layout_err_action_unknown, kind);
   if (!strcmp(kind, "ha") && (!*json::str(action, "domain") || !*json::str(action, "service")))
-    return "action HA incomplète (domain/service)";
-  if (!strcmp(kind, "keys") && !*json::str(action, "keys")) return "combinaison de touches vide";
-  if (!strcmp(kind, "launch") && !*json::str(action, "target")) return "application à lancer manquante";
-  if (!strcmp(kind, "url") && !*json::str(action, "url")) return "URL manquante";
+    return tr(Str::layout_err_ha_action);
+  if (!strcmp(kind, "keys") && !*json::str(action, "keys")) return tr(Str::layout_err_keys_empty);
+  if (!strcmp(kind, "launch") && !*json::str(action, "target")) return tr(Str::layout_err_launch_missing);
+  if (!strcmp(kind, "url") && !*json::str(action, "url")) return tr(Str::layout_err_url_missing);
   const cJSON *confirm = json::get(action, "confirm");
-  if (confirm && !cJSON_IsBool(confirm) && !cJSON_IsString(confirm)) return "« confirm » attend true/false ou une question";
+  if (confirm && !cJSON_IsBool(confirm) && !cJSON_IsString(confirm)) return tr(Str::layout_err_confirm);
   return {};
 }
 
@@ -85,7 +86,7 @@ std::vector<const cJSON *> entity_holders(const cJSON *props) {
  */
 std::string check_holder(const cJSON *holder) {
   if (strlen(json::str(holder, "template")) > MAX_TEMPLATE)
-    return "template trop long (" + std::to_string(MAX_TEMPLATE) + " caractères au plus)";
+    return trf(Str::layout_err_template_long, static_cast<int>(MAX_TEMPLATE));
   if (const cJSON *rules = json::get(holder, "rules")) {
     Rules parsed;
     std::string error;
@@ -95,7 +96,7 @@ std::string check_holder(const cJSON *holder) {
     const cJSON *action = json::get(holder, gesture);
     if (!action) continue;
     if (std::string problem = check_action(action, true); !problem.empty())
-      return std::string(!strcmp(gesture, "tap_action") ? "appui" : "appui long") + " : " + problem;
+      return trf(Str::common_labeled, tr(!strcmp(gesture, "tap_action") ? Str::layout_tap : Str::layout_hold), problem.c_str());
   }
   return {};
 }
@@ -110,38 +111,38 @@ std::string check_props(const WidgetSpec &w) {
   const bool needs_entity = w.type == "ha_toggle" || w.type == "ha_light" || w.type == "ha_sensor" || w.type == "ha_gauge" ||
                             w.type == "ha_climate" || w.type == "ha_cover" || w.type == "ha_slider" ||
                             w.type == "ha_select" || w.type == "ha_history" || w.type == "ha_alarm";
-  if (needs_entity && !sensor_template && !strchr(entity, '.')) return "entité Home Assistant manquante";
+  if (needs_entity && !sensor_template && !strchr(entity, '.')) return tr(Str::layout_err_entity_missing);
   if (w.type == "ha_list") {
     const cJSON *items = json::get(w.props, "items");
     const int count = cJSON_GetArraySize(items);
-    if (!cJSON_IsArray(items) || count < 1) return "liste vide (au moins une entité)";
-    if (count > MAX_LIST_ITEMS) return "liste trop longue (" + std::to_string(MAX_LIST_ITEMS) + " entités au plus)";
+    if (!cJSON_IsArray(items) || count < 1) return tr(Str::layout_err_list_empty);
+    if (count > MAX_LIST_ITEMS) return trf(Str::layout_err_list_long, static_cast<int>(MAX_LIST_ITEMS));
     int index = 0;
     const cJSON *item = nullptr;
     cJSON_ArrayForEach(item, items) {
       index++;
       if (!strchr(json::str(item, "entity"), '.') && !*json::str(item, "template"))
-        return "élément " + std::to_string(index) + " : entité ou template manquant";
+        return trf(Str::layout_err_item_missing, index);
     }
   }
   if (w.type == "ha_history") {
     const double hours = json::num(w.props, "hours", 24);
-    if (hours < 1 || hours > 168) return "durée de l'historique : 1 à 168 heures";
+    if (hours < 1 || hours > 168) return tr(Str::layout_err_history_hours);
   }
   if (const cJSON *visible = json::get(w.props, "visible_if")) {
     RuleCondition when;
     std::string problem;
-    if (!Rules::parse_condition(visible, when, problem)) return "visible_if : " + problem;
-    if (when.entity.empty() && !strchr(entity, '.')) return "visible_if : entité manquante";
+    if (!Rules::parse_condition(visible, when, problem)) return trf(Str::common_labeled, "visible_if", problem.c_str());
+    if (when.entity.empty() && !strchr(entity, '.')) return trf(Str::common_labeled, "visible_if", tr(Str::layout_err_entity_missing_short));
   }
   if (w.type == "shortcut") {
     if (std::string problem = check_action(json::get(w.props, "action"), false); !problem.empty())
-      return "raccourci : " + problem;
+      return trf(Str::common_labeled, tr(Str::layout_shortcut), problem.c_str());
   }
   int index = 0;
   for (const cJSON *holder : entity_holders(w.props)) {
     if (std::string problem = check_holder(holder); !problem.empty())
-      return index == 0 ? problem : "élément " + std::to_string(index) + " : " + problem;
+      return index == 0 ? problem : trf(Str::layout_err_item, index, problem.c_str());
     index++;
   }
   return {};
@@ -160,28 +161,28 @@ std::unique_ptr<Layout> Layout::parse(const std::string &text, std::string &erro
   layout->root_ = json::parse(text);
   const cJSON *root = layout->root_.get();
   if (!cJSON_IsObject(root)) {
-    error = "JSON invalide";
+    error = tr(Str::settings_err_json);
     return nullptr;
   }
   if (json::num(root, "version") != 1) {
-    error = "version de layout non supportée (attendu : 1)";
+    error = tr(Str::layout_err_version);
     return nullptr;
   }
 
   // Theme (every field is optional)
   if (const cJSON *theme = json::get(root, "theme")) {
     if (const cJSON *accent = json::get(theme, "accent"); accent && !parse_color(accent->valuestring, layout->theme.accent)) {
-      error = "theme.accent : couleur invalide";
+      error = tr(Str::layout_err_accent);
       return nullptr;
     }
     if (const cJSON *accent2 = json::get(theme, "accent2"); accent2 && !parse_color(accent2->valuestring, layout->theme.accent2)) {
-      error = "theme.accent2 : couleur invalide";
+      error = tr(Str::layout_err_accent2);
       return nullptr;
     }
     layout->theme.wallpaper = json::str(theme, "wallpaper", "aurora");
     layout->theme.style = json::str(theme, "style", "flat");
     if (layout->theme.style != "glass" && layout->theme.style != "frozen" && layout->theme.style != "flat") {
-      error = "theme.style : flat, frozen ou glass attendu";
+      error = tr(Str::layout_err_style);
       return nullptr;
     }
   }
@@ -189,7 +190,7 @@ std::unique_ptr<Layout> Layout::parse(const std::string &text, std::string &erro
   const cJSON *pages = json::get(root, "pages");
   const int page_count = cJSON_GetArraySize(pages);
   if (!cJSON_IsArray(pages) || page_count < 1 || page_count > 12) {
-    error = "il faut entre 1 et 12 pages";
+    error = tr(Str::layout_err_pages);
     return nullptr;
   }
 
@@ -201,7 +202,7 @@ std::unique_ptr<Layout> Layout::parse(const std::string &text, std::string &erro
     page.title = json::str(page_json, "title");
     page.icon = json::str(page_json, "icon");
     if (page.id.empty() || !page_ids.insert(page.id).second) {
-      error = "page sans id ou id en double : \"" + page.id + "\"";
+      error = trf(Str::layout_err_page_id, page.id.c_str());
       return nullptr;
     }
 
@@ -213,28 +214,28 @@ std::unique_ptr<Layout> Layout::parse(const std::string &text, std::string &erro
       w.id = json::str(widget_json, "id");
       w.type = json::str(widget_json, "type");
       w.props = json::get(widget_json, "props");
-      const std::string where = "page \"" + page.title + "\", widget " + w.type;
+      const std::string where = trf(Str::layout_where, page.title.c_str(), w.type.c_str());
       if (!is_known_widget_type(w.type)) {
-        error = "type de widget inconnu : \"" + w.type + "\"";
+        error = trf(Str::layout_err_widget_type, w.type.c_str());
         return nullptr;
       }
       if (!read_int(widget_json, "x", w.x) || !read_int(widget_json, "y", w.y) || !read_int(widget_json, "w", w.w) ||
           !read_int(widget_json, "h", w.h) || w.x < 0 || w.y < 0 || w.w < 1 || w.h < 1 || w.x + w.w > GRID_COLS ||
           w.y + w.h > GRID_ROWS) {
-        error = where + " : position hors de la grille 4×4";
+        error = trf(Str::common_labeled, where.c_str(), tr(Str::layout_err_out_of_grid));
         return nullptr;
       }
       for (int row = w.y; row < w.y + w.h; row++) {
         for (int col = w.x; col < w.x + w.w; col++) {
           if (used[row][col]) {
-            error = where + " : chevauche un autre widget";
+            error = trf(Str::common_labeled, where.c_str(), tr(Str::layout_err_overlap));
             return nullptr;
           }
           used[row][col] = true;
         }
       }
       if (std::string problem = check_props(w); !problem.empty()) {
-        error = where + " : " + problem;
+        error = trf(Str::common_labeled, where.c_str(), problem.c_str());
         return nullptr;
       }
       page.widgets.push_back(std::move(w));
@@ -244,7 +245,7 @@ std::unique_ptr<Layout> Layout::parse(const std::string &text, std::string &erro
 
   // Each template is a live subscription on the HA side
   if (layout->ha_templates().size() > MAX_TEMPLATES) {
-    error = "trop de templates Home Assistant (" + std::to_string(MAX_TEMPLATES) + " au plus)";
+    error = trf(Str::layout_err_templates, static_cast<int>(MAX_TEMPLATES));
     return nullptr;
   }
 

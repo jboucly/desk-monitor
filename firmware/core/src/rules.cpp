@@ -4,6 +4,7 @@
 #include <cstdlib>
 #include <cstring>
 
+#include "dm/i18n.h"
 #include "dm/json.h"
 
 namespace dm {
@@ -73,24 +74,24 @@ bool contains(const std::vector<std::string> &list, const std::string &value) {
 bool Rules::parse_condition(const cJSON *json, RuleCondition &out, std::string &error) {
   if (!json) return true;
   if (!cJSON_IsObject(json)) {
-    error = "condition invalide (objet attendu)";
+    error = tr(Str::rules_err_condition);
     return false;
   }
   out.entity = json::str(json, "entity");
   out.attr = json::str(json, "attr");
   if (!out.entity.empty() && !strchr(out.entity.c_str(), '.')) {
-    error = "condition : entité invalide \"" + out.entity + "\"";
+    error = trf(Str::rules_err_entity, out.entity.c_str());
     return false;
   }
   if (!read_values(json::get(json, "is"), out.is) || !read_values(json::get(json, "not"), out.not_)) {
-    error = "condition : « is » et « not » attendent un texte ou une liste";
+    error = tr(Str::rules_err_is_not);
     return false;
   }
   for (const char *key : {"above", "below"}) {
     const cJSON *item = json::get(json, key);
     if (!item) continue;
     if (!cJSON_IsNumber(item)) {
-      error = std::string("condition : « ") + key + " » attend un nombre";
+      error = trf(Str::rules_err_number, key);
       return false;
     }
     if (!strcmp(key, "above")) out.above = item->valuedouble, out.has_above = true;
@@ -103,20 +104,20 @@ bool Rules::parse(const cJSON *json, std::string &error) {
   rules_.clear();
   if (!json) return true;
   if (!cJSON_IsArray(json)) {
-    error = "règles : liste attendue";
+    error = tr(Str::rules_err_list);
     return false;
   }
   if (cJSON_GetArraySize(json) > MAX_RULES) {
-    error = "règles : " + std::to_string(MAX_RULES) + " au maximum";
+    error = trf(Str::rules_err_count, static_cast<int>(MAX_RULES));
     return false;
   }
   int index = 0;
   const cJSON *item = nullptr;
   cJSON_ArrayForEach(item, json) {
     index++;
-    const std::string where = "règle " + std::to_string(index) + " : ";
+    const std::string where = trf(Str::rules_where, index);
     if (!cJSON_IsObject(item)) {
-      error = where + "objet attendu";
+      error = where + tr(Str::rules_err_object);
       return false;
     }
     Rule rule;
@@ -131,7 +132,7 @@ bool Rules::parse(const cJSON *json, std::string &error) {
       char *end = nullptr;
       const unsigned long value = hex[0] == '#' && strlen(hex) == 7 ? strtoul(hex + 1, &end, 16) : 0;
       if (!end || *end != '\0') {
-        error = where + "couleur invalide (#RRGGBB attendu)";
+        error = where + tr(Str::rules_err_color);
         return false;
       }
       rule.color = static_cast<uint32_t>(value);

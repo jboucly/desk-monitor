@@ -35,19 +35,19 @@ int cover_features(const cJSON *state) {
 }
 
 /**
- * @description Status text of a cover: "Fermé", "Ouvert à 40 %", "Ouverture…".
+ * @description Status text of a cover: "Fermé", "Ouvert à 40 %", "Ouverture…" (French).
  * @param brief Short form for a narrow tile ("40 %").
  */
 std::string cover_text(const cJSON *state, bool brief) {
   const char *s = json::str(state, "s");
   const double position = json::num(json::get(state, "a"), "current_position", -1);
-  if (!strcmp(s, "opening")) return brief ? "Ouvre…" : "Ouverture…";
-  if (!strcmp(s, "closing")) return brief ? "Ferme…" : "Fermeture…";
-  if (!strcmp(s, "closed")) return "Fermé";
+  if (!strcmp(s, "opening")) return brief ? tr(Str::cover_opening_short) : tr(Str::cover_opening);
+  if (!strcmp(s, "closing")) return brief ? tr(Str::cover_closing_short) : tr(Str::cover_closing);
+  if (!strcmp(s, "closed")) return tr(Str::state_closed);
   if (!strcmp(s, "open")) {
-    if (position <= 0 || position >= 100) return "Ouvert";
-    const std::string pct = std::to_string(static_cast<int>(position)) + " %";
-    return brief ? pct : "Ouvert à " + pct;
+    if (position <= 0 || position >= 100) return tr(Str::state_open);
+    const std::string pct = util::format_percent(static_cast<int>(position), 0);
+    return brief ? pct : trf(Str::cover_open_at, pct.c_str());
   }
   return s;
 }
@@ -263,15 +263,18 @@ void select_option(Services &services, const std::string &entity, const std::str
 }
 
 /**
- * @description French label of a fan preset; select options are the user's own texts and stay as they are.
+ * @description Label of a fan preset in the screen language; select options are the user's own texts and stay as they are.
  */
 std::string option_text(const std::string &entity, const std::string &value) {
   if (entity_domain(entity) != "fan") return value;
-  static const char *const LABELS[][2] = {{"auto", "Auto"},   {"smart", "Auto"},     {"sleep", "Nuit"},
-                                          {"nature", "Nature"}, {"breeze", "Brise"}, {"eco", "Éco"},
-                                          {"boost", "Boost"}, {"normal", "Normal"}};
+  static const struct {
+    const char *value;
+    Str label;
+  } LABELS[] = {{"auto", Str::fan_auto},     {"smart", Str::fan_auto},  {"sleep", Str::fan_sleep},
+                {"nature", Str::fan_nature}, {"breeze", Str::fan_breeze}, {"eco", Str::fan_eco},
+                {"boost", Str::fan_boost},   {"normal", Str::fan_normal}};
   for (const auto &entry : LABELS)
-    if (value == entry[0]) return entry[1];
+    if (value == entry.value) return tr(entry.label);
   return value;
 }
 
@@ -281,23 +284,23 @@ std::string option_text(const std::string &entity, const std::string &value) {
  * @description Status line of an entity in the popup and the tiles.
  */
 std::string status_text(const std::string &entity, const cJSON *state) {
-  if (is_unavailable(state)) return state ? "Indisponible" : "…";
+  if (is_unavailable(state)) return state ? tr(Str::state_unavailable) : "…";
   const std::string domain = entity_domain(entity);
   if (domain == "cover") return cover_text(state, false);
   if (domain == "input_select" || domain == "select") return json::str(state, "s");
   if (domain == "media_player") {
     const char *s = json::str(state, "s");
-    if (!strcmp(s, "playing")) return "Lecture";
-    if (!strcmp(s, "paused")) return "Pause";
-    if (!strcmp(s, "idle") || !strcmp(s, "standby")) return "Inactif";
-    if (!strcmp(s, "off")) return "Éteint";
+    if (!strcmp(s, "playing")) return tr(Str::media_playing);
+    if (!strcmp(s, "paused")) return tr(Str::media_paused);
+    if (!strcmp(s, "idle") || !strcmp(s, "standby")) return tr(Str::media_idle_state);
+    if (!strcmp(s, "off")) return tr(Str::state_off);
     return s;
   }
   const Level level = level_of(entity, state);
   if (domain == "input_number" || domain == "number") return level_text(level, level.value);
-  if (!is_active(state)) return "Éteint";
+  if (!is_active(state)) return tr(Str::state_off);
   if (level.ok) return level_text(level, level.value);
-  return "Allumé";
+  return tr(Str::state_on);
 }
 
 /**
@@ -650,7 +653,7 @@ class CoverTile : public ControlTile {
     const bool unavailable = is_unavailable(state) && !rule;
     lv_label_set_text(name_, n.c_str());
     lv_label_set_text(icon_, theme::icon(icon_for(state, rule)));
-    std::string text = unavailable ? (state ? "Indisponible" : "…") : cover_text(state, spec_.w == 1);
+    std::string text = unavailable ? (state ? tr(Str::state_unavailable) : "…") : cover_text(state, spec_.w == 1);
     if (rule && !rule->text.empty()) text = Rules::format(rule->text, state, n);
     lv_label_set_text(state_, text.c_str());
     for (lv_obj_t *button : buttons_) set_hidden(button, unavailable);
@@ -705,7 +708,7 @@ class SliderTile : public ControlTile {
     lv_label_set_text(icon_, theme::icon(icon_for(state, rule)));
     set_hidden(slider_->slider, !level.ok);
     if (level.ok) slider_->render(state);
-    else lv_label_set_text(value_, state ? "Indisponible" : "…");
+    else lv_label_set_text(value_, state ? tr(Str::state_unavailable) : "…");
     if (rule && !rule->text.empty()) lv_label_set_text(value_, Rules::format(rule->text, state, n).c_str());
     const bool ruled_color = rule && rule->has_color;
     lv_obj_set_style_text_color(value_, ruled_color ? lv_color_hex(rule->color) : theme::text(), 0);
@@ -775,7 +778,7 @@ class SelectTile : public ControlTile {
     lv_label_set_text(name_, n.c_str());
     lv_label_set_text(icon_, theme::icon(icon_for(state, rule)));
     const Options options = options_of(entity_, state);
-    std::string text = unavailable ? (state ? "Indisponible" : "…") : options.current.empty() ? "—" : option_text(entity_, options.current);
+    std::string text = unavailable ? (state ? tr(Str::state_unavailable) : "…") : options.current.empty() ? "—" : option_text(entity_, options.current);
     if (rule && !rule->text.empty()) text = Rules::format(rule->text, state, n);
     lv_label_set_text(value_, text.c_str());
     const bool active = rule && rule->active == 1;
@@ -805,7 +808,7 @@ bool open_more_info(WidgetContext &ctx, const std::string &entity_id, const std:
                          domain == "lock" || domain == "alarm_control_panel";
   if (!supported) return false;
   if (!ctx.services.ha_call) {
-    ctx.app.toast("Home Assistant non configuré");
+    ctx.app.toast(tr(Str::ha_not_configured));
     return true;
   }
   if (domain == "lock" || domain == "alarm_control_panel") open_keypad_sheet(ctx, entity_id, name);

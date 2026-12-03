@@ -234,8 +234,8 @@ class Media : public Widget {
   void refresh() {
     source_ = pick(now_);
     const bool idle = source_ == Source::None;
-    lv_label_set_text(title_, idle ? "Rien en lecture" : now_.title.c_str());
-    lv_label_set_text(artist_, idle ? (entity_.empty() ? "Lance de la musique sur l'ordinateur" : "") : now_.artist.c_str());
+    lv_label_set_text(title_, idle ? tr(Str::media_idle) : now_.title.c_str());
+    lv_label_set_text(artist_, idle ? (entity_.empty() ? tr(Str::media_idle_hint) : "") : now_.artist.c_str());
     lv_label_set_text(app_, now_.app.c_str());
     lv_obj_set_style_text_color(title_, idle ? theme::text2() : theme::text(), 0);
 
@@ -325,7 +325,7 @@ class Media : public Widget {
 
   void command(const char *cmd) {
     if (source_ == Source::Pc) {
-      if (!ctx_.services.pc_media || !ctx_.services.pc_media(cmd)) ctx_.app.toast("PC non connecté");
+      if (!ctx_.services.pc_media || !ctx_.services.pc_media(cmd)) ctx_.app.toast(tr(Str::pc_not_connected));
     } else if (source_ == Source::Ha && ctx_.services.ha_call) {
       const char *service = !strcmp(cmd, "toggle") ? "media_play_pause"
                             : !strcmp(cmd, "next") ? "media_next_track"

@@ -18,10 +18,10 @@ constexpr unsigned REFRESH_TICKS = 300;  // the series is fetched again every 5 
 constexpr unsigned RETRY_TICKS = 15;     // until a first series arrives (HA not connected, clock not set…)
 
 /**
- * @description "24 h", or "7 j" for whole days from two days on.
+ * @description "24 h", or "7 j" ("7 d") for whole days from two days on.
  */
 std::string period_text(int hours) {
-  if (hours >= 48 && hours % 24 == 0) return std::to_string(hours / 24) + " j";
+  if (hours >= 48 && hours % 24 == 0) return std::to_string(hours / 24) + tr(Str::unit_days_short);
   return std::to_string(hours) + " h";
 }
 
@@ -129,10 +129,10 @@ class HistoryTile : public Widget {
       if (!std::isnan(v)) lo = std::min(lo, v), hi = std::max(hi, v);
     if (!std::isfinite(lo)) {
       lv_chart_set_all_values(chart_, series_, LV_CHART_POINT_NONE);
-      lv_label_set_text(range_, "Pas de valeurs numériques");
+      lv_label_set_text(range_, tr(Str::history_no_numbers));
       return;
     }
-    lv_label_set_text(range_, ("min " + util::format_number(lo, decimals_) + " · max " + util::format_number(hi, decimals_)).c_str());
+    lv_label_set_text(range_, trf(Str::history_range, util::format_number(lo, decimals_).c_str(), util::format_number(hi, decimals_).c_str()).c_str());
 
     // Y axis: the layout's min/max when set, else the data with a margin so that the line does not touch the edges
     const double margin = std::max((hi - lo) * 0.12, 1.0 / scale_);

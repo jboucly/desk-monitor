@@ -109,7 +109,7 @@ Settings shape:
   "ha": { "url": "http://homeassistant.local:8123", "token": "" },
   "weather": { "lat": 48.857, "lon": 2.352, "name": "Paris" },
   "time": { "timezone": "CET-1CEST,M3.5.0,M10.5.0/3" },
-  "display": { "brightness": 100, "sleep_minutes": 5 },
+  "display": { "brightness": 100, "sleep_minutes": 5, "language": "fr" },
   "security": { "pin": "" },
   "printer": { "model": "creality_cr10se", "host": "192.168.1.60", "port": 0 },
   "ci": {
@@ -123,6 +123,8 @@ Settings shape:
 ```
 
 CI tokens are secrets like the HA token: `GET` gives `has_token` instead, an empty `token` keeps the stored one, and `clear_token: true` removes it. `repos`, `projects` and `events` are comma-separated lists (see "CI pipelines").
+
+`display.language` is the language of the whole system: the screen, the web editor and the companion follow it (`fr` or `en`, other codes are refused). A change rebuilds the screen's pages at once. Without a stored value, the screen uses the build default: the CMake cache variable `DM_DEFAULT_LANGUAGE` (`fr` unless set, e.g. `idf.py -DDM_DEFAULT_LANGUAGE=en build`). Error messages of the API are in that language.
 
 `printer.model` is an id of `protocol/printers.json` (empty: no printer; unknown ids are refused), `port` 0 means the driver's default port.
 
@@ -169,13 +171,15 @@ Pairing happens once. The screen shows a 6-digit code, the user types it in the 
 ```
 PC                                  screen
 hello {name, os, version, token} →
-                                  ← welcome {name}            (valid token)
+                                  ← welcome {name, language}  (valid token)
                                   ← pair_required             (no or unknown token)
 pair_start                       →                            (the screen shows a code, valid 2 min)
                                   ← pair_pending
 pair {code}                      →
                                   ← error {code: "bad_code"}  (5 tries at most)
-                                  ← paired {token}, welcome {name}
+                                  ← paired {token}, welcome {name, language}
+                                  ← language {language}       (the screen's language changed)
+set_language {language}          →                            (once welcomed; the screen answers with language)
 metrics {…}                      →                            (every second, once welcomed)
 media_art {id, w, h, data}       →                            (when the cover changes, before its media)
 media {title, artist, …}         →                            (when the now playing changes)
@@ -214,6 +218,8 @@ Errors look like `{"type": "error", "code": "bad_code" | "pair_expired", "messag
 | `art` | id of the cover sent with `media_art` |
 
 `media_art` carries the cover: `w` x `h` pixels (160 x 160) in RGB565 little-endian, base64 in `data` (about 68 KB). It is sent only when the cover changes. On macOS the companion reads the now playing with the vendored `mediaremote-adapter` (`companion/vendor/`).
+
+`language` (`fr` or `en`) is the language of the screen (`display.language`): the companion uses it for its window and for the `action_result` errors it sends. `set_language` changes the screen's setting from the companion; an unknown code is refused and the screen sends its `language` again. Older screens ignore `set_language`, older companions ignore the extra field.
 
 `action` carries the shortcut's `action` object from the layout (`keys`, `launch`, `url`). The companion runs it and answers with `action_result`.
 

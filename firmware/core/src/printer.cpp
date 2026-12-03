@@ -5,6 +5,7 @@
 #include <cstring>
 
 #include "dm/cover.h"
+#include "dm/i18n.h"
 #include "dm/json.h"
 #include "printer_driver.h"
 
@@ -204,9 +205,9 @@ void PrinterSession::on_message(const std::string &text) {
       if (was_running && (after == "finished" || after == "stopped" || after == "error" || after == "idle")) {
         driver_->refresh_files(outbox_);
         const std::string name = describe_file(data_.status.file).name;
-        const char *what = after == "finished" ? "Impression terminée" : after == "error" ? "Erreur d'impression" : "Impression arrêtée";
+        const char *what = tr(after == "finished" ? Str::printer_toast_finished : after == "error" ? Str::printer_toast_error : Str::printer_toast_stopped);
         cJSON *toast = cJSON_CreateObject();
-        cJSON_AddStringToObject(toast, "text", name.empty() ? what : (std::string(what) + " : " + name).c_str());
+        cJSON_AddStringToObject(toast, "text", name.empty() ? what : trf(Str::common_labeled, what, name.c_str()).c_str());
         bus_.post("sys/toast", toast);
       }
     }

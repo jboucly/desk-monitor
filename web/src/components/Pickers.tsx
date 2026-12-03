@@ -2,6 +2,7 @@
 import { useMemo, useState } from 'preact/hooks';
 
 import { ICONS } from '../generated/icons';
+import { t } from '../i18n';
 import type { HaEntity } from '../types';
 import { Icon } from './Icon';
 
@@ -85,10 +86,10 @@ export function EntityPicker(props: {
               {e.name && <small class="ellipsis">{e.name}</small>}
             </li>
           ))}
-          {matches.length > shown.length && <li class="entity-more">… {matches.length - shown.length} autres, précise la recherche</li>}
+          {matches.length > shown.length && <li class="entity-more">… {t('pickers.more', { count: matches.length - shown.length })}</li>}
         </ul>
       )}
-      {props.entities === null && <small class="hint">Liste des entités indisponible (Home Assistant non connecté).</small>}
+      {props.entities === null && <small class="hint">{t('pickers.no_entities')}</small>}
     </div>
   );
 }
@@ -111,7 +112,7 @@ export function IconPicker(props: {
   return (
     <div class={props.compact ? 'icon-picker compact' : 'icon-picker'} onClick={(e) => e.stopPropagation()}>
       {props.compact ? (
-        <button type="button" class="icon-current" title={props.value || 'Icône (automatique)'} onClick={() => setOpen(!open)}>
+        <button type="button" class="icon-current" title={props.value || t('pickers.icon_auto')} onClick={() => setOpen(!open)}>
           {props.value ? <Icon name={props.value} size={18} /> : <span class="icon-fallback">{props.fallback}</span>}
         </button>
       ) : (
@@ -122,12 +123,12 @@ export function IconPicker(props: {
       )}
       {open && (
         <div class="icon-pop">
-          <input autoFocus placeholder="Rechercher…" value={query} onInput={(e) => setQuery(e.currentTarget.value)} />
+          <input autoFocus placeholder={t('common.search')} value={query} onInput={(e) => setQuery(e.currentTarget.value)} />
           <div class="icon-grid">
             {props.placeholder !== undefined && (
               <button
                 type="button"
-                title="Automatique"
+                title={t('pickers.automatic')}
                 onClick={() => {
                   props.onChange('');
                   setOpen(false);

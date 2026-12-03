@@ -5,6 +5,7 @@
 // - claude_limits: the plan's 5-hour and weekly limits as two arcs
 // A tap on the usage or limits card opens its detail view (claude_detail.cpp).
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -29,11 +30,12 @@ std::string format_tokens(double tokens) {
 }
 
 /**
- * @description Estimated cost in US dollars, French style: "3,42 $", "128 $".
+ * @description Estimated cost in US dollars, in the style of the language: "3,42 $" in French, "$3.42" in English.
  */
 std::string format_cost(double dollars) {
   if (std::isnan(dollars) || dollars < 0) return "";
-  return util::format_number(dollars, dollars < 100 ? 2 : 0) + " $";
+  const std::string amount = util::format_number(dollars, dollars < 100 ? 2 : 0);
+  return i18n::language() == i18n::Lang::Fr ? amount + " $" : "$" + amount;
 }
 
 /**
@@ -103,9 +105,9 @@ lv_color_t state_color(const char *state) {
 }
 
 const char *state_text(const char *state) {
-  if (!strcmp(state, "waiting")) return "Attend ton accord";
-  if (!strcmp(state, "working")) return "Au travail";
-  return "Inactive";
+  if (!strcmp(state, "waiting")) return tr(Str::claude_waiting);
+  if (!strcmp(state, "working")) return tr(Str::claude_working);
+  return tr(Str::claude_idle);
 }
 
 void pass_clicks(lv_obj_t *card) {
@@ -147,7 +149,7 @@ class ClaudeSessions : public Widget {
     desktop_ = theme::make_icon(header, &dm_icons_18, "monitor", theme::text3());
     count_ = theme::make_label(header, &dm_font_14, theme::text2());
 
-    empty_ = theme::make_label(root, &dm_font_14, theme::text3(), "PC déconnecté");
+    empty_ = theme::make_label(root, &dm_font_14, theme::text3(), tr(Str::pc_disconnected));
     lv_obj_set_width(empty_, lv_pct(100));
     lv_label_set_long_mode(empty_, LV_LABEL_LONG_WRAP);
 
@@ -234,7 +236,7 @@ class ClaudeSessions : public Widget {
     set_hidden(desktop_, !json::boolean(claude, "desktop", false));
     lv_label_set_text(count_, total > 0 ? std::to_string(total).c_str() : "");
     set_hidden(empty_, total > 0);
-    lv_label_set_text(empty_, online ? "Aucune session en cours" : "PC déconnecté");
+    lv_label_set_text(empty_, online ? tr(Str::claude_no_session) : tr(Str::pc_disconnected));
 
     for (int i = 0; i < MAX_ROWS; i++) {
       Row &row = rows_[i];
@@ -261,15 +263,15 @@ class ClaudeSessions : public Widget {
     const double elapsed = seconds_since(json::num(session, "since", NAN));
     const std::string age = std::isnan(elapsed) || elapsed < 60 ? "" : " · " + util::format_elapsed(elapsed);
     if (waiting) {
-      status = "Attend ton accord" + age;
+      status = tr(Str::claude_waiting) + age;
     } else if (working) {
       const char *tool = json::str(session, "tool");
-      status = (*tool ? std::string(tool) : std::string("Réfléchit")) + age;
+      status = (*tool ? std::string(tool) : std::string(tr(Str::claude_thinking))) + age;
     } else {
-      status = std::string("Inactive") + age;
+      status = tr(Str::claude_idle) + age;
     }
     const int agents = static_cast<int>(json::num(session, "subagents", 0));
-    if (agents > 0) status += " · " + std::to_string(agents) + (agents > 1 ? " agents" : " agent");
+    if (agents > 0) status += " · " + trf(agents > 1 ? Str::claude_agents : Str::claude_agent, agents);
     const char *project = json::str(session, "project");
     if (*project && strcmp(project, name) != 0) status = std::string(project) + " · " + status;
     lv_label_set_text(row.status, status.c_str());
@@ -347,9 +349,9 @@ class ClaudeUsage : public Widget {
     const cJSON *today = json::get(claude, "today"), *week = json::get(claude, "week");
     lv_label_set_text(today_, online ? format_tokens(json::num(today, "tokens", NAN)).c_str() : "—");
     const std::string cost = format_cost(json::num(today, "cost", NAN));
-    lv_label_set_text(today_cost_, online ? (cost.empty() ? "aujourd'hui" : "~ " + cost).c_str() : "PC déconnecté");
+    lv_label_set_text(today_cost_, online ? (cost.empty() ? std::string(tr(Str::claude_today)) : "~ " + cost).c_str() : tr(Str::pc_disconnected));
 
-    std::string week_text = "Semaine : " + format_tokens(json::num(week, "tokens", NAN));
+    std::string week_text = trf(Str::claude_week, format_tokens(json::num(week, "tokens", NAN)).c_str());
     const std::string week_cost = format_cost(json::num(week, "cost", NAN));
     if (!week_cost.empty()) week_text += " · ~ " + week_cost;
     lv_label_set_text(week_, online ? week_text.c_str() : "");
@@ -373,7 +375,7 @@ class ClaudeUsage : public Widget {
       lv_obj_set_style_bg_color(bars_[i], i == DAYS - 1 ? theme::accent() : theme::track(), 0);
       // First letter of the day name, upper case
       const char *day = util::day_name((local.tm_wday + i + 1) % 7, true);
-      char letter[2] = {static_cast<char>(day[0] - 'a' + 'A'), 0};
+      char letter[2] = {static_cast<char>(toupper(static_cast<unsigned char>(day[0]))), 0};
       lv_label_set_text(day_labels_[i], letter);
     }
   }
@@ -394,7 +396,7 @@ class ClaudeLimits : public Widget {
     lv_obj_set_flex_align(root, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_set_style_pad_row(root, 2, 0);
 
-    lv_obj_t *header = make_header(root, "timer-sand", json::str(spec.props, "name", "Limites"), &icon_);
+    lv_obj_t *header = make_header(root, "timer-sand", json::str(spec.props, "name", tr(Str::claude_limits)), &icon_);
     // Where the reading comes from, at the right of the title: at the bottom it took height from the arcs
     note_ = theme::make_label(header, &dm_font_14, theme::text3());
     lv_obj_set_style_max_width(note_, lv_pct(45), 0);
@@ -411,8 +413,8 @@ class ClaudeLimits : public Widget {
     // margin under the title are taken (measured in the simulator: less clips the reset times)
     const int inner_h = theme::span_height(spec.h) - 2 * theme::CARD_PAD - 34 - 17 - 2 - 8;
     const int size = std::max(56, std::min(inner_w, inner_h));
-    meters_[0] = make_meter(arcs, size, "5 h");
-    meters_[1] = make_meter(arcs, size, "7 j");
+    meters_[0] = make_meter(arcs, size, tr(Str::claude_window_5h_short));
+    meters_[1] = make_meter(arcs, size, tr(Str::claude_window_week_short));
 
     pass_clicks(root);
 
@@ -470,7 +472,7 @@ class ClaudeLimits : public Widget {
   void show(Meter &m, const cJSON *limit) {
     const double pct = json::num(limit, "pct", NAN);
     const bool valid = !std::isnan(pct);
-    lv_label_set_text(m.value, valid ? (util::format_number(pct, 0) + " %").c_str() : "—");
+    lv_label_set_text(m.value, util::format_percent(valid ? pct : NAN, 0).c_str());
     lv_arc_set_value(m.arc, valid ? static_cast<int32_t>(std::clamp(pct, 0.0, 100.0) * 10) : 0);
     lv_obj_set_style_arc_color(m.arc, theme::level(valid ? pct : NAN, 75, 90, theme::accent()), LV_PART_INDICATOR);
     const std::string reset = format_reset(json::num(limit, "resets_at", NAN));
@@ -486,12 +488,12 @@ class ClaudeLimits : public Widget {
 
     // Where the reading comes from, and its age when it is old
     std::string note;
-    if (!has_snapshot(claude)) note = "PC déconnecté";
-    else if (!known) note = "Indisponible";
+    if (!has_snapshot(claude)) note = tr(Str::pc_disconnected);
+    else if (!known) note = tr(Str::state_unavailable);
     else {
       const double age = seconds_since(json::num(limits, "at", NAN));
-      if (!std::isnan(age) && age > 15 * 60) note = "il y a " + util::format_elapsed(age);
-      if (!strcmp(json::str(limits, "source"), "desktop")) note = note.empty() ? "App Claude" : "App Claude · " + note;
+      if (!std::isnan(age) && age > 15 * 60) note = util::format_ago(age);
+      if (!strcmp(json::str(limits, "source"), "desktop")) note = note.empty() ? std::string(tr(Str::claude_app)) : tr(Str::claude_app) + (" · " + note);
     }
     lv_label_set_text(note_, note.c_str());
     set_hidden(note_, note.empty());

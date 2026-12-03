@@ -46,13 +46,13 @@ const char *status_icon(const char *status) {
 }
 
 const char *status_text(const char *status) {
-  if (!strcmp(status, "success")) return "Réussi";
-  if (!strcmp(status, "failed")) return "Échoué";
-  if (!strcmp(status, "running")) return "En cours";
-  if (!strcmp(status, "canceled")) return "Annulé";
-  if (!strcmp(status, "skipped")) return "Ignoré";
-  if (!strcmp(status, "manual")) return "Manuel";
-  return "En attente";
+  if (!strcmp(status, "success")) return tr(Str::ci_success);
+  if (!strcmp(status, "failed")) return tr(Str::ci_failed);
+  if (!strcmp(status, "running")) return tr(Str::ci_running);
+  if (!strcmp(status, "canceled")) return tr(Str::ci_canceled);
+  if (!strcmp(status, "skipped")) return tr(Str::ci_skipped);
+  if (!strcmp(status, "manual")) return tr(Str::ci_manual);
+  return tr(Str::ci_pending);
 }
 
 /**
@@ -84,8 +84,7 @@ std::string run_ago(const cJSON *run) {
   const double now = static_cast<double>(time(nullptr));
   if (std::isnan(finished) || now < 1700000000) return "";
   const double ago = now - finished;
-  if (ago < 60) return "à l'instant";
-  return "il y a " + util::format_elapsed(ago);
+  return util::format_ago(ago);
 }
 
 void spin(void *arc, int32_t value) { lv_arc_set_rotation(static_cast<lv_obj_t *>(arc), value); }
@@ -183,7 +182,7 @@ void open_qr_sheet(WidgetContext &ctx, const std::string &url) {
   lv_obj_set_flex_flow(panel, LV_FLEX_FLOW_COLUMN);
   lv_obj_set_flex_align(panel, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
   lv_obj_set_style_pad_row(panel, 10, 0);
-  theme::make_label(panel, &dm_font_16, theme::text(), "Scanne pour ouvrir");
+  theme::make_label(panel, &dm_font_16, theme::text(), tr(Str::ci_scan_to_open));
   lv_obj_t *qr = lv_qrcode_create(panel);
   lv_qrcode_set_size(qr, 240);
   lv_qrcode_set_dark_color(qr, lv_color_black());
@@ -191,7 +190,7 @@ void open_qr_sheet(WidgetContext &ctx, const std::string &url) {
   lv_obj_set_style_border_color(qr, lv_color_white(), 0);
   lv_obj_set_style_border_width(qr, 8, 0);
   lv_qrcode_update(qr, url.data(), static_cast<uint32_t>(url.size()));
-  theme::make_label(panel, &dm_font_14, theme::text3(), "PC non connecté");
+  theme::make_label(panel, &dm_font_14, theme::text3(), tr(Str::pc_not_connected));
 }
 
 /**
@@ -204,7 +203,7 @@ void open_url(WidgetContext &ctx, const std::string &url) {
   cJSON_AddStringToObject(action, "url", url.c_str());
   const bool sent = ctx.services.pc_action && ctx.services.pc_action(action);
   cJSON_Delete(action);
-  if (sent) ctx.app.toast("Ouvert dans le navigateur du PC");
+  if (sent) ctx.app.toast(tr(Str::ci_opened_on_pc));
   else open_qr_sheet(ctx, url);
 }
 
@@ -293,10 +292,10 @@ class CiCard : public Widget {
     const cJSON *run = nullptr;
     cJSON_ArrayForEach(run, json::get(ci, "runs")) if (wanted(run) && static_cast<int>(runs.size()) < rows_) runs.push_back(run);
     if (runs.empty()) {
-      const char *message = !strcmp(state, "off")       ? "Ajoute un compte GitHub ou GitLab dans l'éditeur, onglet Réglages"
-                            : !strcmp(state, "error")   ? json::str(ci, "error", "Erreur")
-                            : !strcmp(state, "connecting") ? "Connexion…"
-                                                           : "Aucun pipeline récent";
+      const char *message = !strcmp(state, "off")       ? tr(Str::ci_configure)
+                            : !strcmp(state, "error")   ? json::str(ci, "error", tr(Str::common_error))
+                            : !strcmp(state, "connecting") ? tr(Str::common_connecting)
+                                                           : tr(Str::ci_no_pipeline);
       if (title_.empty()) {
         lv_obj_t *head = make_row(list_, 8);
         theme::make_icon(head, &dm_icons_24, provider_icon(), theme::text2());
@@ -426,7 +425,7 @@ class CiDetail {
     lv_obj_set_width(meta_, lv_pct(100));
     theme::single_line(meta_);
 
-    lv_obj_t *open = make_chip(panel_, "Ouvrir dans le navigateur", "open-in-new", 40);
+    lv_obj_t *open = make_chip(panel_, tr(Str::ci_open_in_browser), "open-in-new", 40);
     lv_obj_add_event_cb(
         open,
         [](lv_event_t *e) {
@@ -478,7 +477,7 @@ class CiDetail {
     lv_label_set_text(status_, line.c_str());
     lv_obj_set_style_text_color(status_, status_color(status), 0);
     lv_label_set_text(time_, run_time(run).c_str());
-    lv_label_set_text(commit_, *json::str(run, "title") ? json::str(run, "title") : "Sans titre");
+    lv_label_set_text(commit_, *json::str(run, "title") ? json::str(run, "title") : tr(Str::ci_untitled));
     std::string meta = json::str(run, "ref");
     for (const char *key : {"event", "workflow"}) {
       const char *value = json::str(run, key);
@@ -500,7 +499,7 @@ class CiDetail {
     lv_obj_clean(stages_);
     urls_.clear();
     if (!cJSON_GetArraySize(json::get(run, "stages"))) {
-      theme::make_label(stages_, &dm_font_14, theme::text3(), "Chargement des jobs…");
+      theme::make_label(stages_, &dm_font_14, theme::text3(), tr(Str::ci_loading_jobs));
       return;
     }
     cJSON_ArrayForEach(stage, json::get(run, "stages")) build_stage(stage);

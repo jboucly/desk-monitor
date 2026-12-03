@@ -1,28 +1,42 @@
-// Companion window: shows the link to the screen, pairing, screen address, permissions, autostart.
+// Companion window: shows the link to the screen, pairing, screen address, permissions, language, autostart.
+// Texts come from i18n.js (t, applyTexts), loaded first.
 const { invoke } = window.__TAURI__.core;
 const { listen } = window.__TAURI__.event;
 
 const $ = (id) => document.getElementById(id);
 
 /**
- * @description Label and dot color of each link status.
+ * @description Dot color of each link status; the label is the "status_<status>" text.
  */
-const STATUS = {
-  connecting: ['Connexion à l’écran…', 'warn'],
-  connected: ['Connecté à l’écran', 'ok'],
-  pair_required: ['Appairage nécessaire', 'warn'],
-  pairing: ['Code affiché sur l’écran', 'warn'],
-  offline: ['Écran injoignable', 'crit'],
+const STATUS_COLORS = {
+  connecting: 'warn',
+  connected: 'ok',
+  pair_required: 'warn',
+  pairing: 'warn',
+  offline: 'crit',
 };
 
 /**
+ * @description Last states received, rendered again when the language changes.
+ */
+let lastState = null;
+let lastClaude = null;
+
+/**
  * @description Renders the link state sent by the Rust side.
- * @param {{status: string, host: string, custom_host: string, paired: boolean, message: string, editor_url: string}} state
+ * @param {{status: string, host: string, custom_host: string, paired: boolean, message: string, editor_url: string, language: string}} state
  */
 function render(state) {
-  const [label, color] = STATUS[state.status] ?? [state.status, ''];
-  $('status').textContent = label;
-  $('dot').className = `dot ${color}`;
+  lastState = state;
+  if (state.language && state.language !== language) {
+    applyTexts(state.language);
+    if (lastClaude) renderClaude(lastClaude);
+    if (!forgetTimer) resetForget();
+  }
+  $('language').value = language;
+  const color = STATUS_COLORS[state.status];
+  $('status').textContent = color ? t(`status_${state.status}`) : state.status;
+  $('dot').className = `dot ${color ?? ''}`;
   $('message').textContent = state.message;
   $('host').textContent = state.host;
   if (document.activeElement !== $('host-input')) $('host-input').value = state.custom_host;
@@ -32,7 +46,7 @@ function render(state) {
   $('pair-form').hidden = !pairing;
   $('forget-button').hidden = !state.paired;
   $('editor-button').disabled = !state.editor_url;
-  $('editor-button').title = state.editor_url || 'Écran injoignable';
+  $('editor-button').title = state.editor_url || t('screen_unreachable');
 }
 
 /**
@@ -47,9 +61,10 @@ async function refreshAccessibility() {
  * @param {{hooks: boolean, statusline: boolean, error: string, sessions: number}} state
  */
 function renderClaude(state) {
+  lastClaude = state;
   $('claude-hooks').checked = state.hooks;
   $('claude-statusline').checked = state.statusline;
-  const count = state.sessions === 1 ? '1 session en cours' : `${state.sessions} sessions en cours`;
+  const count = state.sessions === 1 ? t('sessions_one') : t('sessions_many', { count: state.sessions });
   $('claude-message').textContent = state.error || (state.hooks ? count : '');
 }
 
@@ -77,7 +92,7 @@ for (const [id, part] of [
 $('pair-button').addEventListener('click', () => invoke('start_pairing'));
 
 $('editor-button').addEventListener('click', () => {
-  invoke('open_editor').catch((error) => ($('message').textContent = `Impossible d’ouvrir l’éditeur : ${error}`));
+  invoke('open_editor').catch((error) => ($('message').textContent = t('open_editor_failed', { error })));
 });
 
 $('pair-form').addEventListener('submit', (event) => {
@@ -110,7 +125,7 @@ let forgetTimer = null;
 function resetForget() {
   clearTimeout(forgetTimer);
   forgetTimer = null;
-  $('forget-button').textContent = 'Oublier l’appairage';
+  $('forget-button').textContent = t('forget');
 }
 
 $('forget-button').addEventListener('click', () => {
@@ -119,7 +134,7 @@ $('forget-button').addEventListener('click', () => {
     invoke('forget');
     return;
   }
-  $('forget-button').textContent = 'Confirmer (nouveau code requis)';
+  $('forget-button').textContent = t('forget_confirm');
   forgetTimer = setTimeout(resetForget, 4000);
 });
 
@@ -127,10 +142,16 @@ document.addEventListener('keydown', (event) => {
   if (event.key === 'Escape') invoke('hide_overlay');
 });
 
+$('language').addEventListener('change', (event) => {
+  // The screen answers with its new language, which comes back in the link state
+  invoke('set_language', { language: event.target.value });
+});
+
 $('autostart').addEventListener('change', (event) => {
   invoke(event.target.checked ? 'plugin:autostart|enable' : 'plugin:autostart|disable');
 });
 
+applyTexts(language);
 listen('link-state', (event) => render(event.payload));
 invoke('link_state').then(render);
 invoke('plugin:autostart|is_enabled').then((enabled) => ($('autostart').checked = enabled));

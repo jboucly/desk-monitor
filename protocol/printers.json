@@ -1,8 +1,8 @@
 {
-  "$comment": "3D printers the screen can follow, grouped by protocol driver. Run firmware/tools/gen_printers.mjs after editing this file (it writes firmware/core/src/generated/printers.inc and web/src/generated/printers.ts). `tested`: checked against a real printer.",
+  "$comment": "3D printers the screen can follow, grouped by protocol driver. Run firmware/tools/gen_printers.mjs after editing this file (it writes firmware/core/src/generated/printers.inc and web/src/generated/printers.ts). `tested`: checked against a real printer. A driver label has one text per screen language.",
   "drivers": {
     "creality_ws": {
-      "label": "Creality (WebSocket d'origine, sans root)",
+      "label": { "fr": "Creality (WebSocket d'origine, sans root)", "en": "Creality (stock WebSocket, no root)" },
       "port": 9999,
       "caps": ["pause", "stop", "start", "files", "light"]
     }

@@ -39,8 +39,8 @@ lv_color_t model_color(const char *name) {
 const char *surface_name(const char *surface) {
   if (!strcmp(surface, "vscode")) return "VS Code";
   if (!strcmp(surface, "jetbrains")) return "JetBrains";
-  if (!strcmp(surface, "desktop")) return "App Claude";
-  if (!strcmp(surface, "cli")) return "Terminal";
+  if (!strcmp(surface, "desktop")) return tr(Str::claude_app);
+  if (!strcmp(surface, "cli")) return tr(Str::claude_terminal);
   return "";
 }
 
@@ -92,26 +92,24 @@ void make_figure(lv_obj_t *parent, const std::string &value, const char *caption
 }
 
 /**
- * @description "dans 2 h 14 min" until a Unix time, empty when it is unknown or past.
+ * @description "dans 2 h 14 min" ("in 2h 14m") until a Unix time, empty when it is unknown or past.
  */
 std::string countdown(double unix_time) {
   const double left = -seconds_since(unix_time);
   if (std::isnan(left) || unix_time <= 0) return "";
   const time_t now = time(nullptr);
   if (unix_time <= static_cast<double>(now)) return "";
-  return "dans " + util::format_elapsed(unix_time - static_cast<double>(now));
+  return util::format_in(unix_time - static_cast<double>(now));
 }
 
 /**
- * @description "dd/mm" of the day `back` days before today.
+ * @description "dd/mm" ("mm/dd" in English) of the day `back` days before today.
  */
 std::string day_label(int back) {
   const time_t when = time(nullptr) - static_cast<time_t>(back) * 86400;
   struct tm local;
   localtime_r(&when, &local);
-  char out[24];
-  snprintf(out, sizeof out, "%02d/%02d", local.tm_mday, local.tm_mon + 1);
-  return out;
+  return util::format_day_month(local);
 }
 
 /**
@@ -145,8 +143,8 @@ class ClaudeDetail {
     lv_obj_set_scroll_dir(body_, LV_DIR_VER);
     lv_obj_set_scrollbar_mode(body_, LV_SCROLLBAR_MODE_ACTIVE);
 
-    if (!ctx_.services.pc_claude_view || !ctx_.services.pc_claude_view(view_, id_)) show_message("PC déconnecté");
-    else show_message("Chargement…");
+    if (!ctx_.services.pc_claude_view || !ctx_.services.pc_claude_view(view_, id_)) show_message(tr(Str::pc_disconnected));
+    else show_message(tr(Str::common_loading));
     token_ = ctx_.bus.subscribe("pc/claude_detail", [this](const cJSON *detail) { render(detail); });
     // Countdowns and ages move without new data
     timer_ = lv_timer_create(
@@ -168,7 +166,7 @@ class ClaudeDetail {
     lv_obj_t *head = make_row(panel_, 10);
     icon_ = theme::make_icon(head, &dm_icons_24, view_ == "usage" ? "chart-bar" : view_ == "limits" ? "timer-sand" : "creation",
                              theme::accent());
-    const char *title = view_ == "usage" ? "Tokens" : view_ == "limits" ? "Limites du forfait" : "Session";
+    const char *title = view_ == "usage" ? "Tokens" : view_ == "limits" ? tr(Str::claude_plan_limits) : tr(Str::claude_session);
     title_ = grow_label(head, &dm_font_20, theme::text(), title);
 
     lv_obj_t *close = lv_obj_create(head);
@@ -196,7 +194,7 @@ class ClaudeDetail {
   void render(const cJSON *detail) {
     if (strcmp(json::str(detail, "view"), view_.c_str()) != 0 || (view_ == "session" && id_ != json::str(detail, "id"))) {
       // The link dropped (empty value) or the data is for another view
-      if (!cJSON_IsObject(detail) || !json::get(detail, "view")) show_message("PC déconnecté");
+      if (!cJSON_IsObject(detail) || !json::get(detail, "view")) show_message(tr(Str::pc_disconnected));
       return;
     }
     // Rebuilt at each update; the scroll position is kept
@@ -215,7 +213,7 @@ class ClaudeDetail {
   void render_session(const cJSON *d) {
     const char *state = json::str(d, "state", "idle");
     const char *name = json::str(d, "name");
-    lv_label_set_text(title_, *name ? name : json::str(d, "project", "Session"));
+    lv_label_set_text(title_, *name ? name : json::str(d, "project", tr(Str::claude_session)));
     lv_obj_set_style_text_color(icon_, state_color(state), 0);
 
     // Where it runs and with which model
@@ -245,8 +243,8 @@ class ClaudeDetail {
       const double pct = context_max > 0 ? context / context_max * 100 : 0;
       lv_obj_t *head = make_row(body_, 8);
       lv_obj_set_style_pad_top(head, 4, 0);
-      grow_label(head, &dm_font_14, theme::text2(), "Contexte");
-      const std::string usage = format_tokens(context) + " / " + format_tokens(context_max) + " · " + util::format_number(pct, 0) + " %";
+      grow_label(head, &dm_font_14, theme::text2(), tr(Str::claude_context));
+      const std::string usage = format_tokens(context) + " / " + format_tokens(context_max) + " · " + util::format_percent(pct, 0);
       theme::make_label(head, &dm_font_14, theme::text(), usage.c_str());
       lv_obj_t *track = make_box(body_, lv_pct(100), 8, theme::track(), 4);
       make_box(track, lv_pct(static_cast<int32_t>(std::clamp(pct, 2.0, 100.0))), 8, theme::level(pct, 70, 90, theme::accent()), 4);
@@ -256,16 +254,16 @@ class ClaudeDetail {
     const cJSON *tokens = json::get(d, "tokens");
     lv_obj_t *figures = make_row(body_, 8);
     lv_obj_set_style_pad_top(figures, 4, 0);
-    make_figure(figures, format_tokens(json::num(tokens, "in", 0)), "Entrée");
-    make_figure(figures, format_tokens(json::num(tokens, "out", 0)), "Sortie");
-    make_figure(figures, format_tokens(json::num(tokens, "cache_read", 0)), "Cache lu");
-    make_figure(figures, format_tokens(json::num(tokens, "cache_write", 0)), "Cache écrit");
+    make_figure(figures, format_tokens(json::num(tokens, "in", 0)), tr(Str::claude_input));
+    make_figure(figures, format_tokens(json::num(tokens, "out", 0)), tr(Str::claude_output));
+    make_figure(figures, format_tokens(json::num(tokens, "cache_read", 0)), tr(Str::claude_cache_read));
+    make_figure(figures, format_tokens(json::num(tokens, "cache_write", 0)), tr(Str::claude_cache_write));
 
-    std::string total = "Total " + format_tokens(json::num(d, "total", 0));
+    std::string total = trf(Str::claude_total, format_tokens(json::num(d, "total", 0)).c_str());
     const std::string cost = format_cost(json::num(d, "cost", NAN));
     if (!cost.empty()) total += " · ~ " + cost;
     const double started = json::num(d, "started", NAN);
-    if (started > 0) total += " · depuis " + format_reset(started);
+    if (started > 0) total += " · " + trf(Str::claude_since, format_reset(started).c_str());
     lv_obj_t *total_label = theme::make_label(body_, &dm_font_14, theme::text2(), total.c_str());
     lv_obj_set_width(total_label, lv_pct(100));
     theme::single_line(total_label);
@@ -276,7 +274,7 @@ class ClaudeDetail {
     if (agent_count > 0) {
       int running = 0;
       for (int i = 0; i < agent_count; i++) running += json::boolean(cJSON_GetArrayItem(agents, i), "running") ? 1 : 0;
-      make_section(body_, "robot-outline", "Sous-agents", running > 0 ? std::to_string(running) + " en cours" : "terminés");
+      make_section(body_, "robot-outline", tr(Str::claude_subagents), running > 0 ? trf(Str::claude_agents_running, running) : std::string(tr(Str::claude_agents_done)));
       for (int i = 0; i < agent_count; i++) {
         const cJSON *agent = cJSON_GetArrayItem(agents, i);
         const bool active = json::boolean(agent, "running");
@@ -301,9 +299,9 @@ class ClaudeDetail {
     // Last tool calls, newest first
     const cJSON *tools = json::get(d, "tools");
     const int tool_count = cJSON_IsArray(tools) ? cJSON_GetArraySize(tools) : 0;
-    make_section(body_, "history", "Derniers outils");
+    make_section(body_, "history", tr(Str::claude_recent_tools));
     if (tool_count == 0) {
-      theme::make_label(body_, &dm_font_14, theme::text3(), "Aucun outil depuis l'ouverture du compagnon");
+      theme::make_label(body_, &dm_font_14, theme::text3(), tr(Str::claude_no_tools));
     }
     for (int i = 0; i < tool_count; i++) {
       const cJSON *call = cJSON_GetArrayItem(tools, i);
@@ -315,10 +313,10 @@ class ClaudeDetail {
                                                             : theme::accent();
       lv_obj_t *row = make_row(body_, 8);
       make_box(row, 8, 8, color, LV_RADIUS_CIRCLE);
-      theme::make_label(row, &dm_font_16, theme::text(), json::str(call, "name", "Outil"));
+      theme::make_label(row, &dm_font_16, theme::text(), json::str(call, "name", tr(Str::claude_tool)));
       grow_label(row, &dm_font_14, theme::text2(), json::str(call, "detail"));
       const double age = seconds_since(json::num(call, "at", NAN));
-      const std::string when = std::isnan(age) ? "" : age < 60 ? "à l'instant" : util::format_elapsed(age);
+      const std::string when = std::isnan(age) ? "" : age < 60 ? std::string(tr(Str::time_just_now)) : util::format_elapsed(age);
       theme::make_label(row, &dm_font_14, theme::text3(), when.c_str());
     }
   }
@@ -333,15 +331,15 @@ class ClaudeDetail {
       const std::string cost = format_cost(json::num(total, "cost", NAN));
       make_figure(figures, format_tokens(json::num(total, "tokens", 0)), caption, cost.empty() ? "" : "~ " + cost);
     };
-    figure("today", "Aujourd'hui");
-    figure("week", "7 jours");
-    figure("month", "30 jours");
+    figure("today", tr(Str::claude_today_title));
+    figure("week", tr(Str::claude_window_week));
+    figure("month", tr(Str::claude_days_30));
 
     // 30 days, one stacked bar per day, a color per model family
     const cJSON *models = json::get(d, "models"), *days = json::get(d, "days");
     const int model_count = cJSON_IsArray(models) ? cJSON_GetArraySize(models) : 0;
     const int day_count = cJSON_IsArray(days) ? std::min(cJSON_GetArraySize(days), 31) : 0;
-    make_section(body_, "chart-bar", "30 derniers jours");
+    make_section(body_, "chart-bar", tr(Str::claude_last_30_days));
     double peak = 0;
     for (int i = 0; i < day_count; i++) peak = std::max(peak, json::num(cJSON_GetArrayItem(days, i), "tokens", 0));
     constexpr int CHART_H = 110;
@@ -370,13 +368,13 @@ class ClaudeDetail {
     lv_obj_set_flex_align(axis, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     theme::make_label(axis, &dm_font_14, theme::text3(), day_label(std::max(0, day_count - 1)).c_str());
     theme::make_label(axis, &dm_font_14, theme::text3(), day_label(day_count / 2).c_str());
-    theme::make_label(axis, &dm_font_14, theme::text3(), "Aujourd'hui");
+    theme::make_label(axis, &dm_font_14, theme::text3(), tr(Str::claude_today_title));
 
     // Legend
     lv_obj_t *legend = make_row(body_, 14);
     lv_obj_set_flex_flow(legend, LV_FLEX_FLOW_ROW_WRAP);
     for (int m = 0; m <= model_count; m++) {
-      const char *model = m < model_count ? cJSON_GetArrayItem(models, m)->valuestring : "Autres";
+      const char *model = m < model_count ? cJSON_GetArrayItem(models, m)->valuestring : tr(Str::claude_other_models);
       if (m == model_count && !has_other(days, model_count)) break;
       lv_obj_t *item = make_row(legend, 6);
       lv_obj_set_width(item, LV_SIZE_CONTENT);
@@ -387,7 +385,7 @@ class ClaudeDetail {
     // Today, hour by hour
     const cJSON *hours = json::get(d, "hours");
     if (cJSON_IsArray(hours) && cJSON_GetArraySize(hours) == 24) {
-      make_section(body_, "clock-outline", "Aujourd'hui, par heure");
+      make_section(body_, "clock-outline", tr(Str::claude_today_by_hour));
       double hour_peak = 0;
       for (int h = 0; h < 24; h++) hour_peak = std::max(hour_peak, cJSON_GetArrayItem(hours, h)->valuedouble);
       const time_t now = time(nullptr);
@@ -405,14 +403,14 @@ class ClaudeDetail {
       }
       lv_obj_t *hour_axis = make_row(body_, 0);
       lv_obj_set_flex_align(hour_axis, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-      for (const char *label : {"0 h", "6 h", "12 h", "18 h", "23 h"}) theme::make_label(hour_axis, &dm_font_14, theme::text3(), label);
+      for (int hour : {0, 6, 12, 18, 23}) theme::make_label(hour_axis, &dm_font_14, theme::text3(), trf(Str::claude_hour, hour).c_str());
     }
 
     // Busiest projects
     const cJSON *projects = json::get(d, "projects");
     const int project_count = cJSON_IsArray(projects) ? cJSON_GetArraySize(projects) : 0;
     if (project_count > 0) {
-      make_section(body_, "folder", "Projets, 30 jours");
+      make_section(body_, "folder", tr(Str::claude_projects_30));
       const double top = json::num(cJSON_GetArrayItem(projects, 0), "tokens", 0);
       for (int i = 0; i < project_count; i++) {
         const cJSON *project = cJSON_GetArrayItem(projects, i);
@@ -446,13 +444,13 @@ class ClaudeDetail {
   void render_limits(const cJSON *d) {
     lv_obj_t *meters = make_row(body_, 8);
     lv_obj_set_flex_align(meters, LV_FLEX_ALIGN_SPACE_AROUND, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
-    make_meter(meters, json::get(d, "five_hour"), "5 heures");
-    make_meter(meters, json::get(d, "week"), "7 jours");
+    make_meter(meters, json::get(d, "five_hour"), tr(Str::claude_window_5h));
+    make_meter(meters, json::get(d, "week"), tr(Str::claude_window_week));
 
     // Weekly and 5-hour use over the last 7 days
     const cJSON *history = json::get(d, "history");
     const int count = cJSON_IsArray(history) ? cJSON_GetArraySize(history) : 0;
-    make_section(body_, "chart-bar", "7 derniers jours");
+    make_section(body_, "chart-bar", tr(Str::claude_last_7_days));
     constexpr int CHART_H = 100;
     lv_obj_t *chart = lv_obj_create(body_);
     lv_obj_remove_style_all(chart);
@@ -483,16 +481,16 @@ class ClaudeDetail {
     add_line(chart, std::move(five), theme::text3(), 2);
     add_line(chart, std::move(week), theme::accent(), 3);
     if (empty) {
-      lv_obj_t *none = theme::make_label(chart, &dm_font_14, theme::text3(), "Pas encore de relevés");
+      lv_obj_t *none = theme::make_label(chart, &dm_font_14, theme::text3(), tr(Str::claude_no_readings));
       lv_obj_center(none);
     }
     lv_obj_t *axis = make_row(body_, 0);
     lv_obj_set_flex_align(axis, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     theme::make_label(axis, &dm_font_14, theme::text3(), day_label(7).c_str());
     theme::make_label(axis, &dm_font_14, theme::text3(), day_label(4).c_str());
-    theme::make_label(axis, &dm_font_14, theme::text3(), "Maintenant");
+    theme::make_label(axis, &dm_font_14, theme::text3(), tr(Str::claude_now));
     lv_obj_t *legend = make_row(body_, 14);
-    for (const auto &[name, color] : {std::pair<const char *, lv_color_t>{"7 jours", theme::accent()}, {"5 heures", theme::text3()}}) {
+    for (const auto &[name, color] : {std::pair<const char *, lv_color_t>{tr(Str::claude_window_week), theme::accent()}, {tr(Str::claude_window_5h), theme::text3()}}) {
       lv_obj_t *item = make_row(legend, 6);
       lv_obj_set_width(item, LV_SIZE_CONTENT);
       make_box(item, 14, 3, color, 1);
@@ -501,11 +499,11 @@ class ClaudeDetail {
 
     // Where the reading comes from, and its age
     const char *from = json::str(d, "source");
-    std::string source = !strcmp(from, "desktop")   ? "Source : app Claude"
-                         : !strcmp(from, "account") ? "Source : compte Claude"
-                                                    : "Source : status line de Claude Code";
+    std::string source = tr(!strcmp(from, "desktop")   ? Str::claude_source_desktop
+                            : !strcmp(from, "account") ? Str::claude_source_account
+                                                       : Str::claude_source_statusline);
     const double age = seconds_since(json::num(d, "at", NAN));
-    if (!std::isnan(age)) source += age < 60 ? " · à l'instant" : " · il y a " + util::format_elapsed(age);
+    if (!std::isnan(age)) source += " · " + util::format_ago(age);
     lv_obj_t *note = theme::make_label(body_, &dm_font_14, theme::text3(), source.c_str());
     lv_obj_set_width(note, lv_pct(100));
     lv_label_set_long_mode(note, LV_LABEL_LONG_WRAP);
@@ -552,7 +550,7 @@ class ClaudeDetail {
     lv_obj_set_style_arc_rounded(arc, true, LV_PART_INDICATOR);
     lv_obj_set_style_arc_rounded(arc, true, LV_PART_MAIN);
     lv_obj_set_style_arc_color(arc, theme::level(known ? pct : NAN, 75, 90, theme::accent()), LV_PART_INDICATOR);
-    lv_obj_t *value = theme::make_label(arc, &dm_font_28, theme::text(), known ? (util::format_number(pct, 0) + " %").c_str() : "—");
+    lv_obj_t *value = theme::make_label(arc, &dm_font_28, theme::text(), util::format_percent(known ? pct : NAN, 0).c_str());
     lv_obj_align(value, LV_ALIGN_CENTER, 0, -6);
     lv_obj_t *label = theme::make_label(arc, &dm_font_14, theme::text2(), name);
     lv_obj_align(label, LV_ALIGN_BOTTOM_MID, 0, -4);
@@ -560,11 +558,11 @@ class ClaudeDetail {
     // Reset: countdown and clock time ("vers" when the companion estimated it)
     const double reset = json::num(limit, "resets_at", NAN);
     const std::string left = countdown(reset);
-    std::string when = left.empty() ? "Remise à zéro inconnue" : "Remise à zéro " + left;
+    std::string when = left.empty() ? std::string(tr(Str::claude_reset_unknown)) : trf(Str::claude_reset_in, left.c_str());
     lv_obj_t *reset_label = theme::make_label(col, &dm_font_14, theme::text(), when.c_str());
     lv_obj_set_style_text_align(reset_label, LV_TEXT_ALIGN_CENTER, 0);
     if (!left.empty()) {
-      const std::string at = (json::boolean(limit, "estimated") ? "vers " : "") + format_reset(reset);
+      const std::string at = json::boolean(limit, "estimated") ? trf(Str::claude_reset_about, format_reset(reset).c_str()) : format_reset(reset);
       theme::make_label(col, &dm_font_14, theme::text3(), at.c_str());
     }
 
@@ -572,13 +570,13 @@ class ClaudeDetail {
     const double pace = json::num(limit, "pace", NAN);
     if (!std::isnan(pace)) {
       const int points = static_cast<int>(std::lround(std::fabs(pace)));
-      std::string text = "Dans le rythme";
+      std::string text = tr(Str::claude_pace_ok);
       lv_color_t color = theme::text2();
       if (pace > 5) {
-        text = "Au-dessus du rythme (+" + std::to_string(points) + ")";
+        text = trf(Str::claude_pace_above, points);
         color = theme::warn();
       } else if (pace < -5) {
-        text = "Sous le rythme (-" + std::to_string(points) + ")";
+        text = trf(Str::claude_pace_below, points);
         color = theme::ok();
       }
       lv_obj_t *pace_label = theme::make_label(col, &dm_font_14, color, text.c_str());
