@@ -41,7 +41,9 @@ impl Media {
         if let Some(dir) = &self.resources {
             macos::send(dir, cmd);
         }
-        #[cfg(not(target_os = "macos"))]
+        #[cfg(windows)]
+        win::send(cmd);
+        #[cfg(not(any(target_os = "macos", windows)))]
         let _ = cmd;
     }
 }
@@ -53,11 +55,10 @@ pub fn start(resources: Option<std::path::PathBuf>) -> Media {
     if let Some(dir) = resources.clone() {
         tauri::async_runtime::spawn(macos::watch(dir, tx));
     }
-    #[cfg(not(target_os = "macos"))]
-    {
-        // Windows (GlobalSystemMediaTransportControls) is not implemented yet: nothing is reported
-        drop(tx);
-    }
+    #[cfg(windows)]
+    win::watch(tx);
+    #[cfg(not(any(target_os = "macos", windows)))]
+    drop(tx);
     Media { updates: rx, resources }
 }
 
@@ -202,6 +203,7 @@ fn base64_encode(data: &[u8]) -> String {
     out
 }
 
+#[cfg(any(target_os = "macos", test))]
 fn base64_decode(text: &str) -> Option<Vec<u8>> {
     let mut out = Vec::with_capacity(text.len() * 3 / 4);
     let (mut buffer, mut bits) = (0u32, 0);
@@ -343,6 +345,266 @@ mod macos {
             log::warn!("media adapter stopped, restarting");
             let _ = tx.send(Snapshot::default());
             tokio::time::sleep(Duration::from_secs(5)).await;
+        }
+    }
+}
+
+#[cfg(windows)]
+mod win {
+    //! Windows: the GlobalSystemMediaTransportControls (the media flyout of the volume keys),
+    //! polled every second on a thread of its own, since the WinRT calls block.
+    use super::*;
+    use std::time::{Duration, Instant};
+    use ::windows::Media::Control::{
+        GlobalSystemMediaTransportControlsSessionManager as Manager, GlobalSystemMediaTransportControlsSessionPlaybackStatus as Status,
+    };
+    use ::windows::Storage::Streams::{DataReader, InputStreamOptions};
+
+    const PERIOD: Duration = Duration::from_secs(1);
+    /// A position further than this from the expected one is a seek, sent to the screen
+    const SEEK_TOLERANCE: f64 = 2.0;
+
+    /// Runs a command of the screen on the current session, off the caller's thread.
+    pub fn send(cmd: &str) {
+        let cmd = cmd.to_string();
+        std::thread::spawn(move || {
+            let result = (|| -> ::windows::core::Result<()> {
+                let session = Manager::RequestAsync()?.join()?.GetCurrentSession()?;
+                let _ = match cmd.as_str() {
+                    "toggle" => session.TryTogglePlayPauseAsync()?.join()?,
+                    "next" => session.TrySkipNextAsync()?.join()?,
+                    "prev" => session.TrySkipPreviousAsync()?.join()?,
+                    _ => return Ok(()),
+                };
+                Ok(())
+            })();
+            if let Err(e) = result {
+                log::warn!("media command {cmd}: {e}");
+            }
+        });
+    }
+
+    /// Display name of a session's app from its AppUserModelID ("Spotify.exe",
+    /// "SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify", "MSEdge", "Microsoft.ZuneMusic_…!Microsoft.ZuneMusic").
+    fn app_name(id: &str) -> String {
+        // Chromium browsers register under a hash of their profile ("F0DC299D809B9700")
+        if id.len() == 16 && id.chars().all(|c| c.is_ascii_hexdigit()) {
+            thread_local!(static BROWSERS: std::cell::RefCell<std::collections::HashMap<String, String>> = Default::default());
+            return BROWSERS.with(|cache| cache.borrow_mut().entry(id.to_string()).or_insert_with(running_browser).clone());
+        }
+        let name = id.rsplit('!').next().unwrap_or(id);
+        let name = name.strip_suffix(".exe").or_else(|| name.strip_suffix(".EXE")).unwrap_or(name);
+        let name = name.rsplit(['\\', '/']).next().unwrap_or(name);
+        let lower = name.to_ascii_lowercase();
+        let known = [
+            ("zunemusic", "Media Player"),
+            ("msedge", "Edge"),
+            ("chrome", "Chrome"),
+            ("firefox", "Firefox"),
+            ("spotify", "Spotify"),
+            ("vlc", "VLC"),
+            ("deezer", "Deezer"),
+            ("brave", "Brave"),
+            ("opera", "Opera"),
+        ];
+        if let Some((_, display)) = known.iter().find(|(key, _)| lower.contains(key)) {
+            return display.to_string();
+        }
+        let name = name.rsplit('.').next().unwrap_or(name);
+        let mut chars = name.chars();
+        chars.next().map(|c| c.to_uppercase().chain(chars).collect()).unwrap_or_default()
+    }
+
+    /// The first Chromium browser found running, for the sessions named by a hash.
+    fn running_browser() -> String {
+        use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System};
+        let mut system = System::new();
+        system.refresh_processes_specifics(ProcessesToUpdate::All, true, ProcessRefreshKind::nothing());
+        let running = |exe: &str| system.processes().values().any(|p| p.name().eq_ignore_ascii_case(exe));
+        [("chrome.exe", "Chrome"), ("brave.exe", "Brave"), ("vivaldi.exe", "Vivaldi"), ("opera.exe", "Opera"), ("msedge.exe", "Edge")]
+            .iter()
+            .find(|(exe, _)| running(exe))
+            .map_or("Chrome", |(_, name)| name)
+            .to_string()
+    }
+
+    /// What the screen shows, without the position (it moves on its own while playing).
+    #[derive(Clone, PartialEq, Default)]
+    struct Track {
+        title: String,
+        artist: String,
+        album: String,
+        app: String,
+        playing: bool,
+        duration: Option<f64>,
+    }
+
+    struct Reading {
+        track: Track,
+        /// Position now, in seconds
+        elapsed: Option<f64>,
+    }
+
+    fn read(manager: &Manager) -> ::windows::core::Result<Option<(Reading, ::windows::Media::Control::GlobalSystemMediaTransportControlsSession)>> {
+        let Ok(session) = manager.GetCurrentSession() else { return Ok(None) };
+        let props = session.TryGetMediaPropertiesAsync()?.join()?;
+        let playing = session.GetPlaybackInfo()?.PlaybackStatus()? == Status::Playing;
+        let timeline = session.GetTimelineProperties()?;
+        // TimeSpan counts 100 ns ticks
+        let end = timeline.EndTime()?.Duration as f64 / 1e7 - timeline.StartTime()?.Duration as f64 / 1e7;
+        let mut elapsed = timeline.Position()?.Duration as f64 / 1e7;
+        if playing {
+            // The position is the one of LastUpdatedTime (a FILETIME: 100 ns since 1601)
+            let updated = timeline.LastUpdatedTime()?.UniversalTime;
+            let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0);
+            let age = now - (updated as f64 / 1e7 - 11_644_473_600.0);
+            if updated > 0 && (0.0..86_400.0).contains(&age) {
+                elapsed += age;
+            }
+        }
+        let track = Track {
+            title: props.Title()?.to_string_lossy(),
+            artist: props.Artist()?.to_string_lossy(),
+            album: props.AlbumTitle()?.to_string_lossy(),
+            app: app_name(&session.SourceAppUserModelId()?.to_string_lossy()),
+            playing,
+            duration: (end > 0.0).then_some(end),
+        };
+        let elapsed = (end > 0.0).then(|| elapsed.clamp(0.0, end));
+        Ok(Some((Reading { track, elapsed }, session)))
+    }
+
+    /// Bytes of the current session's thumbnail (often a PNG or a JPEG).
+    fn thumbnail(session: &::windows::Media::Control::GlobalSystemMediaTransportControlsSession) -> ::windows::core::Result<Vec<u8>> {
+        let props = session.TryGetMediaPropertiesAsync()?.join()?;
+        let stream = props.Thumbnail()?.OpenReadAsync()?.join()?;
+        let size = stream.Size()? as u32;
+        if size == 0 || size > 8 * 1024 * 1024 {
+            return Ok(Vec::new());
+        }
+        let reader = DataReader::CreateDataReader(&stream)?;
+        reader.SetInputStreamOptions(InputStreamOptions::ReadAhead)?;
+        let loaded = reader.LoadAsync(size)?.join()?;
+        let mut bytes = vec![0u8; loaded as usize];
+        reader.ReadBytes(&mut bytes)?;
+        Ok(bytes)
+    }
+
+    pub fn watch(tx: watch::Sender<Snapshot>) {
+        std::thread::Builder::new()
+            .name("media".into())
+            .spawn(move || {
+                let manager = loop {
+                    match Manager::RequestAsync().and_then(|op| op.join()) {
+                        Ok(manager) => break manager,
+                        Err(e) => {
+                            log::warn!("media session manager: {e}");
+                            std::thread::sleep(Duration::from_secs(30));
+                        }
+                    }
+                };
+                let mut shown: Option<Track> = None;
+                // Position sent last and when, to tell a seek from normal playback
+                let mut sent_at: Option<(f64, Instant)> = None;
+                let mut art: Option<Arc<Art>> = None;
+                let mut art_key = String::new();
+                // Thumbnails often come a moment after the title: try a few times per track
+                let mut art_tries = 0;
+                loop {
+                    let reading = read(&manager).unwrap_or_else(|e| {
+                        log::debug!("media read: {e}");
+                        None
+                    });
+                    let reading = reading.filter(|(r, _)| !r.track.title.trim().is_empty());
+                    match reading {
+                        None => {
+                            if shown.is_some() {
+                                shown = None;
+                                sent_at = None;
+                                art = None;
+                                art_key.clear();
+                                let _ = tx.send(Snapshot::default());
+                            }
+                        }
+                        Some((reading, session)) => {
+                            // A new track (or a cover that came late): read the thumbnail again
+                            let key = format!("{}\u{1}{}\u{1}{}\u{1}{}", reading.track.app, reading.track.title, reading.track.artist, reading.track.album);
+                            let mut art_changed = false;
+                            if key != art_key {
+                                art_tries = 0;
+                            }
+                            if key != art_key || (art.is_none() && art_tries < 5) {
+                                art_tries += 1;
+                                let new_art = thumbnail(&session).ok().filter(|b| !b.is_empty()).and_then(|b| prepare_art(&b)).map(Arc::new);
+                                art_changed = new_art.as_ref().map(|a| &a.id) != art.as_ref().map(|a| &a.id);
+                                if key != art_key || new_art.is_some() {
+                                    art = new_art;
+                                }
+                                art_key = key;
+                            }
+                            let expected = sent_at.map(|(pos, at)| {
+                                if shown.as_ref().is_some_and(|t| t.playing) { pos + at.elapsed().as_secs_f64() } else { pos }
+                            });
+                            let seeked = match (reading.elapsed, expected) {
+                                (Some(now), Some(expected)) => (now - expected).abs() > SEEK_TOLERANCE,
+                                (a, b) => a.is_some() != b.is_some(),
+                            };
+                            if shown.as_ref() != Some(&reading.track) || art_changed || seeked {
+                                let mut info = Map::new();
+                                info.insert("title".into(), json!(reading.track.title));
+                                info.insert("artist".into(), json!(reading.track.artist));
+                                info.insert("album".into(), json!(reading.track.album));
+                                info.insert("playing".into(), json!(reading.track.playing));
+                                if let Some(d) = reading.track.duration {
+                                    info.insert("duration".into(), json!(d));
+                                }
+                                if let Some(e) = reading.elapsed {
+                                    info.insert("elapsedTime".into(), json!(e));
+                                }
+                                let media = media_message(&info, &reading.track.app, art.as_ref().map(|a| a.color.as_str()), art.as_ref().map(|a| a.id.as_str()));
+                                sent_at = reading.elapsed.map(|e| (e, Instant::now()));
+                                shown = Some(reading.track);
+                                let _ = tx.send(Snapshot { media, art: art.clone() });
+                            }
+                        }
+                    }
+                    std::thread::sleep(PERIOD);
+                }
+            })
+            .expect("media thread");
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        #[test]
+        fn app_names() {
+            assert_eq!(app_name("Spotify.exe"), "Spotify");
+            assert_eq!(app_name("SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify"), "Spotify");
+            assert_eq!(app_name("Microsoft.ZuneMusic_8wekyb3d8bbwe!Microsoft.ZuneMusic"), "Media Player");
+            assert_eq!(app_name("MSEdge"), "Edge");
+            assert_eq!(app_name("foobar2000.exe"), "Foobar2000");
+        }
+
+        /// Prints what plays now: `cargo test windows_now_playing -- --ignored --nocapture`
+        #[test]
+        #[ignore]
+        fn windows_now_playing() {
+            let manager = Manager::RequestAsync().unwrap().join().unwrap();
+            for session in manager.GetSessions().unwrap() {
+                let status = session.GetPlaybackInfo().and_then(|i| i.PlaybackStatus()).map(|s| s.0).unwrap_or(-1);
+                println!("session: {} status={status}", session.SourceAppUserModelId().unwrap_or_default());
+            }
+            match read(&manager).unwrap() {
+                Some((r, session)) => {
+                    let t = &r.track;
+                    println!("{} | {} - {} ({}) playing={} {:?}/{:?}", t.app, t.artist, t.title, t.album, t.playing, r.elapsed, t.duration);
+                    let bytes = thumbnail(&session).unwrap_or_default();
+                    println!("thumbnail: {} bytes, decoded: {}", bytes.len(), prepare_art(&bytes).map(|a| a.color).unwrap_or_default());
+                }
+                None => println!("nothing plays"),
+            }
         }
     }
 }

@@ -139,8 +139,11 @@ fn has_hooks(settings: &Value) -> bool {
         .is_some_and(|groups| groups.iter().any(|g| g["hooks"].as_array().is_some_and(|h| h.iter().any(is_ours))))
 }
 
+/// On Windows, Claude Code runs the status line with Git Bash, which takes "C:/…" paths.
 fn relay_command(dir: &Path) -> String {
-    format!("sh '{}'", dir.join(RELAY_SCRIPT).display())
+    let path = dir.join(RELAY_SCRIPT).display().to_string();
+    let path = if cfg!(windows) { path.replace('\\', "/") } else { path };
+    format!("sh '{path}'")
 }
 
 fn has_relay(settings: &Value, dir: &Path) -> bool {
@@ -197,9 +200,6 @@ pub fn set_hooks(enabled: bool, token: &str) -> Result<(), String> {
 
 /// Installs or removes the status line relay.
 pub fn set_statusline(enabled: bool, token: &str) -> Result<(), String> {
-    if cfg!(windows) {
-        return Err(tr!("Le relais de la status line n'existe que sur macOS et Linux", "The status line relay only exists on macOS and Linux"));
-    }
     let path = settings_path()?;
     let dir = path.parent().ok_or_else(|| tr!("Dossier introuvable", "Folder not found"))?.to_path_buf();
     let mut settings = read_settings(&path)?;
