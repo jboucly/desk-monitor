@@ -1,5 +1,5 @@
 # Publishes a GitHub release when a version tag (v1.0.0, v1.1.0-beta.1…) is pushed:
-# the firmware (full image + OTA update) and the macOS companion (.dmg).
+# the firmware (full image + OTA update) and the companion (macOS .dmg, Windows setup .exe).
 # Run it by hand (Actions → Release → Run workflow) to build the files without publishing.
 name: Release
 
@@ -108,10 +108,47 @@ jobs:
           name: companion-macos
           path: dist/*
 
+  companion-windows:
+    name: Companion (Windows)
+    needs: version
+    runs-on: windows-latest
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: companion/package-lock.json
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: companion/src-tauri
+      # NSIS installer: installs for the current user, without admin rights. The version comes from
+      # a config file merged by the CLI (an MSI would refuse the non-numeric pre-release of dev builds).
+      - name: Build
+        working-directory: companion
+        run: |
+          printf '{"version":"%s"}\n' "$VERSION" > version.json
+          npm ci && npx tauri build --bundles nsis --config version.json
+      - name: Collect the installer
+        run: |
+          mkdir dist
+          cp companion/src-tauri/target/release/bundle/nsis/*-setup.exe "dist/desk-monitor-companion-$VERSION-windows-x64-setup.exe"
+          ls -l dist
+      - uses: actions/upload-artifact@v7
+        with:
+          name: companion-windows
+          path: dist/*
+
   release:
     name: Publish
     if: github.ref_type == 'tag'
-    needs: [version, firmware, companion]
+    needs: [version, firmware, companion, companion-windows]
     runs-on: ubuntu-latest
     env:
       VERSION: ${{ needs.version.outputs.version }}
@@ -133,6 +170,10 @@ jobs:
           **Companion (macOS 12+, Apple Silicon and Intel)**
           - Open the \`.dmg\` and drag *Desk Monitor* into *Applications*.
           - The app is not notarized: on first launch, right click → *Open*, or run \`xattr -dr com.apple.quarantine "/Applications/Desk Monitor.app"\`.
+
+          **Companion (Windows 10/11, x64)**
+          - Run \`desk-monitor-companion-$VERSION-windows-x64-setup.exe\`. It installs for the current user, without admin rights.
+          - The installer is not signed: if SmartScreen stops it, click *More info* → *Run anyway*.
 
           EOF
       - name: Create the release
