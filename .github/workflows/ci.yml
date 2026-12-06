@@ -76,3 +76,16 @@ jobs:
       - name: Test
         working-directory: companion/src-tauri
         run: cargo test
+
+  companion-windows:
+    name: Companion (Windows)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: companion/src-tauri
+      - name: Test
+        working-directory: companion/src-tauri
+        run: cargo test

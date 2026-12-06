@@ -83,8 +83,9 @@ for (const [id, part] of [
     try {
       renderClaude(await invoke('set_claude', { part, enabled: event.target.checked }));
     } catch (error) {
+      // Back to the real state, then show why (rendering clears the message)
+      await refreshClaude().catch(() => {});
       $('claude-message').textContent = String(error);
-      refreshClaude();
     }
   });
 }
