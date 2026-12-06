@@ -38,6 +38,11 @@ CONFIG_LWIP_DNS_SUPPORT_MDNS_QUERIES=y
 CONFIG_LWIP_LOCAL_HOSTNAME="desk-monitor"
 CONFIG_HTTPD_MAX_REQ_HDR_LEN=1024
 CONFIG_HTTPD_MAX_URI_LEN=512
+# The screen's own clients (HA, CI over TLS, printer, weather) and the HTTP server's listening and
+# control sockets left ~5 of the default 10 for browsers. Browsers keep idle keep-alive connections
+# (the editor in the companion's WebView2 keeps 2 after its window closes), so lwIP ran out before the
+# HTTP server reached its 7 and could close the least recently used one: new connections were reset.
+CONFIG_LWIP_MAX_SOCKETS=16
 # PC companion link (ws://<screen>/api/pc)
 CONFIG_HTTPD_WS_SUPPORT=y
 CONFIG_MBEDTLS_CERTIFICATE_BUNDLE=y
